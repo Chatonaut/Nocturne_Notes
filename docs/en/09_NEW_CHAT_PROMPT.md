@@ -12,6 +12,10 @@ Public repository: https://github.com/Chatonaut/Nocturne_Notes. Main is the publ
 
 Freeze 34 reviewed blobs using scripts/verify-release-freeze.js. The accepted UI, geometry, artwork, behavior, runtime versions and package identity must not change without explicit approval. Windows 11 x64, Electron 45.5.0, SQLCipher Community 4.20.0, static OpenSSL 3.6.5. Current .ns marker remains nocturne-notes-v1, SQLite schema version 1; optional protected SQLCipher projects. No backward-compatibility or migration work for older versions is planned. Never erase existing profiles. Setup and Portable provide the same features, with separate fixed profiles and app IDs; filenames Nocturne Notes Setup.exe and Nocturne Notes Portable.exe, description Minimalist note editor, metadata 2.5.0. GitHub normalizes spaces in release asset names; compare hashes by edition. See the functional spec for the complete behavior.
 
+## Current product tagline
+
+The official tagline for new Nocturne Notes product copy is **“A home for your thoughts”** (without a final period). **“A quiet space for your thoughts”** is no longer the current tagline. Existing 2.5.0 release materials may still show the former wording; do not change accepted release assets or the public page unless the owner explicitly requests a separate refresh.
+
 ## Testing and release discipline
 Use isolated synthetic projects/profiles and disposable Windows runners for installer tests. Keep current-format, native dependency audit, security, UI, functional, packaging and actual installer/Portable gates; never weaken a failed assertion. No repeat extended load/comparative runs for unchanged stable 2.5.0. Existing benchmark scripts are available for deliberate, approved future measurement. Do not imply full-program coverage or perfect security. Build independently from the public source; never copy private history, links, IDs, logs or credentials. No force pushes, unapproved publishing or destructive cleanup. Keep previous releases and verified assets. Future changes require agreed scope, a separate branch, tests, updated bilingual documentation and acceptance before release.
 
