@@ -2,6 +2,8 @@
 
 ## 3.0
 
+- Refreshed the Quick Capture window in both themes with a round logo and a red hover and press state for Close.
+
 - Organize projects with folders, pinned notes, tags, filters and sorting. Search and replace in the open note, the whole project or the filtered set.
 - Format notes with the floating toolbar, checklists, tables, text colors and highlighting. Optional title, word and character counts, dark and light themes, and seven editor fonts.
 - Capture a thought in a small separate window. Enable configurable global shortcuts for Quick Capture and the main window in Settings.

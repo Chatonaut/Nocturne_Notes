@@ -2,6 +2,8 @@
 
 The release supports Windows 11 x64 with English and Russian interfaces. Setup is a per-user installer. Portable runs without installation and has separate preferences and recovery. Projects are local `.ns` files.
 
+The refreshed 3.0 build gives Quick Capture a round logo styled for each theme and a subtle red highlight on the close button. Closing the window still keeps its draft.
+
 - Organize projects with folders, pinned notes, tags, filters and sorting. Search and replace in the open note, the whole project or the filtered set.
 - Format notes with the floating toolbar, checklists, tables, text colors and highlighting. Optional title, word and character counts, dark and light themes, and seven editor fonts.
 - Capture a thought in a small separate window. Enable configurable global shortcuts for Quick Capture and the main window in Settings.
@@ -15,6 +17,8 @@ The official downloads are [Nocturne.Notes.Setup.exe](https://github.com/Chatona
 ## Русский
 
 Выпуск предназначен для Windows 11 x64. Интерфейс доступен на русском и английском. Setup устанавливается для текущего пользователя. Portable запускается без установки, настройки и восстановление у него отдельные. Проекты хранятся локально в файлах `.ns`.
+
+В обновлённой сборке 3.0 круглый логотип «Быстрой заметки» оформлен под обе темы. Кнопка закрытия мягко подсвечивается красным при наведении и нажатии. При закрытии окна черновик сохраняется.
 
 - Папки, закреплённые заметки, теги, фильтры и сортировка. Поиск и замена в заметке, во всём проекте или в отфильтрованных заметках.
 - Плавающая панель форматирования, чек-листы, таблицы, цвет текста и маркер. Заголовок заметки и счётчик можно включать отдельно. Две темы и семь шрифтов редактора.

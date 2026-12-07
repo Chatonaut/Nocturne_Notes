@@ -331,7 +331,6 @@
   "Общие": "General",
   "Язык интерфейса": "Interface language",
   "Эта функция доступна только в проектах Nocturne Notes 3.0": "This feature is only available in Nocturne Notes 3.0 projects",
-  "Версия 3.0.0-dev.1": "Version 3.0.0-dev.1",
   "Недопустимый запрос": "Invalid request",
   "Проект уже открыт или заблокирован": "Project is already open or locked",
   "Нельзя заменить проект с несколькими жесткими ссылками": "Cannot replace a project with multiple hard links",
