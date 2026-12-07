@@ -163,3 +163,11 @@ test('installed smoke creates a current-format named project without enabling le
  assert.doesNotMatch(script,/require\('\.\/storage'\);newProject\(/);
  assert.match(script,/\$prefs\.lastProject -ne \$project/);
 });
+
+test('the installer quotes the executable and the uninstaller clears only its own association',()=>{
+ const nsh=read('build/installer.nsh');
+ assert.ok(nsh.includes(`'"$appExe" "%1"'`));
+ assert.ok(nsh.includes(`'"$INSTDIR\\\${APP_EXECUTABLE_FILENAME}" "%1"'`));
+ assert.ok(nsh.includes('DeleteRegValue SHELL_CONTEXT "Software\\Classes\\.ns" ""'));
+ assert.doesNotMatch(nsh,/DeleteRegKey\s+SHELL_CONTEXT\s+"Software\\Classes\\\.ns/);
+});

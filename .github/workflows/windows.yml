@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/windows.yml'
       - 'package*.json'
+      - 'build/installer.nsh'
 permissions:
   contents: read
 concurrency:

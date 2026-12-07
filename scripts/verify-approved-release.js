@@ -9,7 +9,7 @@ const approved={
   "assets/nocturne-notes-logo.png": "e722d7395c6386492abaf609a43c07f6ea3f164e",
   "assets/nocturne-notes.ico": "4d66978dffb33a22bc8e7d6b143c3b8165fb232f",
   "brand.css": "4f5a57e35f9658580a8ad3e7cb3a5d9b68b2c4e5",
-  "build/installer.nsh": "2be43bad6687b49d0248d779185a152c8028df4c",
+  "build/installer.nsh": "b358d60a64a8057110e3fbbc9f042ec6ce2e254f",
   "capture-preload.js": "0746bab7a6a11a910fc3a3ad49aa07262d29ef06",
   "capture.css": "2a2c93c6713ef02db2b9508475f479bae148d81c",
   "capture.html": "f420c6f75242a9a69b3f5b3482ba0b1215b12f51",

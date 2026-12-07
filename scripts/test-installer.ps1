@@ -42,7 +42,7 @@ try {
   $association = (Get-ItemProperty -LiteralPath 'Registry::HKEY_CURRENT_USER\Software\Classes\.ns' -ErrorAction Stop).'(default)'
   if (!$association) { throw 'Missing .ns file association' }
   $command = (Get-ItemProperty -LiteralPath "Registry::HKEY_CURRENT_USER\Software\Classes\$association\shell\open\command" -ErrorAction Stop).'(default)'
-  if ($command -notlike "*$exe*") { throw "Incorrect .ns open command: $command" }
+  if ($command -ne ('"{0}" "%1"' -f $exe)) { throw "Incorrect .ns open command: $command" }
   Write-Host 'PASS .ns association'
   # Verify the installed application is the exact audited payload.
   foreach ($relative in @('Nocturne Notes.exe','resources\app.asar','resources\nocturne_cipher.node')) {
