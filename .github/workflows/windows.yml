@@ -10,6 +10,7 @@ on:
       - '.github/workflows/windows.yml'
       - 'package*.json'
       - 'build/installer.nsh'
+      - 'scripts/audit-native.js'
 permissions:
   contents: read
 concurrency:
