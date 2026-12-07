@@ -6,9 +6,9 @@
 <p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Setup.exe"><img alt="Скачать Setup" src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-SETUP-7555ac?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Portable.exe"><img alt="Скачать Portable" src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-PORTABLE-4e435f?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a></p>
 <p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="docs/ru/USER_GUIDE.md">Руководство</a> · <a href="docs/ru/CHANGELOG.md">История версий</a></p>
 
-<p align="center"><img width="1280" src="docs/media/readme-hero-ru.jpg" alt="Полевой журнал в Nocturne Notes 3.0: папки, заметка с маршрутом, таблица и чек-лист"></p>
+<p align="center"><img width="1280" src="docs/media/readme-hero-ru.jpg" alt="Квартальный план продуктовой команды в Nocturne Notes 3.0 с таблицей сроков и чек-листом запуска"></p>
 
-<p align="center">Полевой журнал в тёмной теме Nocturne Notes 3.0</p>
+<p align="center">Квартальный план продуктовой команды в тёмной теме</p>
 
 ---
 
@@ -16,7 +16,7 @@
 
 Nocturne Notes — настольный редактор с открытым исходным кодом для Windows 11. Создайте отдельный проект для поездки, учёбы или работы, распределите заметки по папкам и тегам и закрепите важное. Проект хранится в локальном файле <code>.ns</code> и доступен офлайн.
 
-**На этой странице** · [Возможности](#возможности) · [Интерфейс](#интерфейс) · [Загрузка](#загрузка) · [Первый проект](#первый-проект) · [Хранение и защита](#хранение-и-защита) · [FAQ](#частые-вопросы) · [Документация](#документация)
+**На этой странице** · [Возможности](#возможности) · [Интерфейс](#интерфейс) · [Загрузка](#загрузка) · [Первый проект](#первый-проект) · [Хранение и защита](#хранение-и-защита) · [Документация](#документация)
 
 ## Возможности
 
@@ -32,7 +32,7 @@ Nocturne Notes — настольный редактор с открытым и�
 
 ## Интерфейс
 
-<table><tr><td width="50%" valign="top"><img src="docs/media/search-ru.jpg" alt="Поиск и замена по проекту в светлой теме"><br><strong>Поиск по проекту</strong><br>Область поиска и переходы между совпадениями в боковой панели.</td><td width="50%" valign="top"><img src="docs/media/tags-ru.jpg" alt="Назначение и управление тегами заметки"><br><strong>Теги заметки</strong><br>Назначайте существующие теги и создавайте новые в одном окне.</td></tr></table>
+<table><tr><td width="50%" valign="top"><img src="docs/media/search-ru.png" alt="Поиск и замена по проекту в светлой теме"><br><strong>Поиск по проекту</strong><br>Область поиска и переходы между совпадениями в боковой панели.</td><td width="50%" valign="top"><img src="docs/media/tags-ru.png" alt="Назначение и управление тегами заметки"><br><strong>Теги заметки</strong><br>Назначайте существующие теги и создавайте новые в одном окне.</td></tr></table>
 
 ## Загрузка
 
@@ -60,12 +60,6 @@ Nocturne Notes — настольный редактор с открытым и�
 - **Копии и экспорт.** Резервные копии сохраняются в выбранную папку. Экспорт в обычные текстовые форматы остаётся открытым. Утерянный пароль восстановить нельзя.
 
 [Устройство файла проекта](docs/ru/05_NS_FORMAT.md) · [Границы защиты](docs/ru/10_RISKS_AND_DECISIONS.md)
-
-## Частые вопросы
-
-<details><summary><strong>Нужен ли интернет?</strong></summary><p>Для создания, редактирования, импорта и хранения заметок интернет и аккаунт не нужны. При проверке обновлений приложение обращается к публичному репозиторию.</p></details>
-<details><summary><strong>Можно ли открыть проект 2.5 в 3.0?</strong></summary><p>У 3.0 свой формат проекта. Открывайте прежние файлы в исходной версии приложения. Через экспорт и импорт TXT можно перенести текст в новый проект.</p></details>
-<details><summary><strong>Что переносится из Word?</strong></summary><p>Импорт DOCX переносит текст и поддерживаемое форматирование. Сложная вёрстка и неподдерживаемые элементы Word могут быть пропущены.</p></details>
 
 ## Документация
 

@@ -6,9 +6,9 @@
 <p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Setup.exe"><img alt="Download Setup" src="https://img.shields.io/badge/Download-SETUP-7555ac?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Portable.exe"><img alt="Download Portable" src="https://img.shields.io/badge/Download-PORTABLE-4e435f?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a></p>
 <p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="docs/en/USER_GUIDE.md">User guide</a> · <a href="docs/en/CHANGELOG.md">Changelog</a></p>
 
-<p align="center"><img width="1280" src="docs/media/readme-hero-en.jpg" alt="A field journal in Nocturne Notes 3.0 with folders, a route note, a table, and a checklist"></p>
+<p align="center"><img width="1280" src="docs/media/readme-hero-en.jpg" alt="A quarterly delivery plan in Nocturne Notes 3.0 with a milestone table and a launch checklist"></p>
 
-<p align="center">A field journal in Nocturne Notes 3.0, dark theme</p>
+<p align="center">A product team’s quarterly plan in the dark theme</p>
 
 ---
 
@@ -16,7 +16,7 @@
 
 Nocturne Notes is an open-source Windows 11 editor for everyday notes. Create a project for a trip, a class, or a job, sort its notes with folders and tags, and pin what you need close at hand. Each project is a local <code>.ns</code> file and works offline.
 
-**On this page** · [Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [First project](#first-project) · [Storage and privacy](#storage-and-privacy) · [FAQ](#frequently-asked-questions) · [Documentation](#documentation)
+**On this page** · [Features](#features) · [Screenshots](#screenshots) · [Download](#download) · [First project](#first-project) · [Storage and privacy](#storage-and-privacy) · [Documentation](#documentation)
 
 ## Features
 
@@ -32,7 +32,7 @@ Nocturne Notes is an open-source Windows 11 editor for everyday notes. Create a 
 
 ## Screenshots
 
-<table><tr><td width="50%" valign="top"><img src="docs/media/search-en.jpg" alt="Find and replace across the project in light mode"><br><strong>Project search</strong><br>Choose a search scope and move through matches in the sidebar.</td><td width="50%" valign="top"><img src="docs/media/tags-en.jpg" alt="Assigning and managing tags on a note"><br><strong>Note tags</strong><br>Assign existing tags and create new ones in the same dialog.</td></tr></table>
+<table><tr><td width="50%" valign="top"><img src="docs/media/search-en.png" alt="Find and replace across the project in light mode"><br><strong>Project search</strong><br>Choose a search scope and move through matches in the sidebar.</td><td width="50%" valign="top"><img src="docs/media/tags-en.png" alt="Assigning and managing tags on a note"><br><strong>Note tags</strong><br>Assign existing tags and create new ones in the same dialog.</td></tr></table>
 
 ## Download
 
@@ -60,12 +60,6 @@ The [user guide](docs/en/USER_GUIDE.md) covers settings and keyboard shortcuts.
 - **Backups and exports.** Project copies go to the folder you choose. Plain-text exports remain readable, and a lost password cannot be reset.
 
 [Project file format](docs/en/05_NS_FORMAT.md) · [Limits of protection](docs/en/10_RISKS_AND_DECISIONS.md)
-
-## Frequently asked questions
-
-<details><summary><strong>Do I need internet access?</strong></summary><p>Writing, editing, importing, and saving notes work offline without an account. Checking for updates contacts the public release repository.</p></details>
-<details><summary><strong>Can I open a 2.5 project in 3.0?</strong></summary><p>3.0 uses its own project format. Open earlier project files with their original app version. Export to TXT to carry plain text into a new project.</p></details>
-<details><summary><strong>What does Word import preserve?</strong></summary><p>DOCX import carries text and supported formatting into notes. Complex page layout and unsupported Word elements may be skipped.</p></details>
 
 ## Documentation
 
