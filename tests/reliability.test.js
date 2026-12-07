@@ -74,7 +74,7 @@ test('deep HTML sanitization and plaintext export avoid recursive stack exhausti
  const {sanitizeHTML,plainText,markdown}=require('../html-content');
  const html='<span>'.repeat(3000)+'content'+'</span>'.repeat(3000);
  assert.equal(plainText(html),'content');assert.ok(sanitizeHTML(html).includes('content'));
- assert.throws(()=>markdown(html),/Заметка слишком большая/);
+ assert.equal(markdown(html),'content');
 });
 test('deterministic hostile HTML and IPC input smoke fuzzing',()=>{
  const {sanitizeHTML}=require('../html-content');

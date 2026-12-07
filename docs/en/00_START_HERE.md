@@ -1,8 +1,11 @@
-# Nocturne Notes 2.5.0 — documentation
-[Русский](../ru/00_START_HERE.md) · [User guide](USER_GUIDE.md)
+# Start here — Nocturne Notes 3.0
 
-[Passport](01_PASSPORT.md) · [Design](02_DESIGN_LOCK.md) · [Functional specification](03_FUNCTIONAL_SPEC.md) · [Architecture](04_ARCHITECTURE.md) · [NS format](05_NS_FORMAT.md) · [Build guide](06_BUILD_GITHUB.md) · [QA](07_QA_ACCEPTANCE.md) · [Maintenance](08_WORK_PLAN.md) · [Risks](10_RISKS_AND_DECISIONS.md) · [Refinements](11_AGREED_REFINEMENTS.md) · [Changelog](CHANGELOG.md)
+[Русский](../ru/00_START_HERE.md)
 
-Public distribution snapshot, independently buildable. Current files are in [Releases](https://github.com/Chatonaut/Nocturne_Notes/releases).
+- [User guide](USER_GUIDE.md) and [changelog](CHANGELOG.md)
+- [Release notes and downloads](../../RELEASE_NOTES.md)
+- [Architecture and project format](04_ARCHITECTURE.md)
+- [Windows build and acceptance checks](06_BUILD_GITHUB.md)
+- [Handover for a new chat](09_NEW_CHAT_PROMPT.md)
 
-[New-chat maintenance handover](09_NEW_CHAT_PROMPT.md) · [Repository guidance](../../AGENTS.md).
+Check actual releases and Actions results before describing published artifacts. Earlier documentation remains in the history of the corresponding release.

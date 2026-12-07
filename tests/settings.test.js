@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {DEFAULT_SETTINGS,EDITOR_FONTS,safeSettings}=require('../settings');
+const {valid}=require('../ipc-contract');
 test('shared defaults and valid numeric preferences',()=>{
  assert.deepEqual(safeSettings(null),DEFAULT_SETTINGS);
  assert.equal(safeSettings({titleSize:24,lineHeight:1.64}).titleSize,24);
@@ -27,4 +28,22 @@ test('autosave accepts and preserves each whole minute from 1 through 20',()=>{
  for(let minute=1;minute<=20;minute++)assert.equal(safeSettings({autosaveMs:minute*60000}).autosaveMs,minute*60000);
  for(const invalid of [0,59999,90000,1200001,1260000,'60000',null,Infinity,NaN])assert.equal(safeSettings({autosaveMs:invalid}).autosaveMs,60000);
  assert.equal(DEFAULT_SETTINGS.autosaveMs,60000);
+});
+
+test('backup interval slider offers granular hourly and longer daily choices',()=>{const {BACKUP_INTERVALS}=require('../settings');assert.equal(BACKUP_INTERVALS.length,31);for(let h=1;h<=24;h++)assert.ok(BACKUP_INTERVALS.includes(h));for(const h of [36,48,72,96,120,144,168])assert.ok(BACKUP_INTERVALS.includes(h));for(const h of BACKUP_INTERVALS)assert.equal(safeSettings({backupHours:h}).backupHours,h);for(const h of [0,5.5,999,-1,'24'])assert.equal(safeSettings({backupHours:h}).backupHours,24);});
+
+
+test('note title visibility defaults on and accepts only a boolean',()=>{
+ assert.equal(DEFAULT_SETTINGS.showNoteTitle,true);
+ assert.equal(safeSettings({}).showNoteTitle,true);
+ assert.equal(safeSettings({showNoteTitle:false}).showNoteTitle,false);
+ for(const invalid of ['false',0,1,null,{}])assert.equal(safeSettings({showNoteTitle:invalid}).showNoteTitle,true);
+});
+
+test('folder counts are opt-in and accept only a boolean',()=>{
+ assert.equal(DEFAULT_SETTINGS.showFolderCounts,false);
+ assert.equal(safeSettings({showFolderCounts:true}).showFolderCounts,true);
+ for(const value of [false,'true',1,null,undefined])assert.equal(safeSettings({showFolderCounts:value}).showFolderCounts,false);
+ assert.equal(valid('update-settings',{showFolderCounts:true}),true);
+ assert.equal(valid('update-settings',{showFolderCounts:'true'}),false);
 });

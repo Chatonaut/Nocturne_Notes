@@ -56,10 +56,11 @@ test('approved N remains small, centered and unmodified',()=>{
  const hash=crypto.createHash('sha256').update(img).digest('hex');
  assert.equal(hash,'987a418709736f7c199d24373fd8a3441f171c326323f7aef381280862f0e0dc');
 });
-test('About dialog shows the same version as Windows installer',()=>{
+test('About dialog shows the Windows package version without a zero patch number',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const base=path.join(__dirname,'..');
  const pkg=JSON.parse(fs.readFileSync(path.join(base,'package.json'),'utf8'));
  const renderer=fs.readFileSync(path.join(base,'renderer.js'),'utf8');
- assert.ok(renderer.includes('Версия '+pkg.version));
+ const displayVersion=pkg.version.replace(/\.0$/,'');
+ assert.ok(renderer.includes(`L('Версия ${displayVersion}','Version ${displayVersion}')`));
 });

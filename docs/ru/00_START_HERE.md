@@ -1,8 +1,11 @@
-# Nocturne Notes 2.5.0 — документация
-[English](../en/00_START_HERE.md) · [Руководство](USER_GUIDE.md)
+# Начните здесь — Nocturne Notes 3.0
 
-[Паспорт](01_PASSPORT.md) · [Дизайн](02_DESIGN_LOCK.md) · [Функциональная спецификация](03_FUNCTIONAL_SPEC.md) · [Архитектура](04_ARCHITECTURE.md) · [Формат NS](05_NS_FORMAT.md) · [Сборка](06_BUILD_GITHUB.md) · [Контроль качества](07_QA_ACCEPTANCE.md) · [Сопровождение](08_WORK_PLAN.md) · [Риски](10_RISKS_AND_DECISIONS.md) · [Уточнения](11_AGREED_REFINEMENTS.md) · [История версий](CHANGELOG.md)
+[English](../en/00_START_HERE.md)
 
-Публичный снимок для независимой сборки; актуальные файлы в [Releases](https://github.com/Chatonaut/Nocturne_Notes/releases).
+- [Руководство](USER_GUIDE.md) и [история версий](CHANGELOG.md)
+- [Описание выпуска и загрузки](../../RELEASE_NOTES.md)
+- [Архитектура и формат проекта](04_ARCHITECTURE.md)
+- [Сборка Windows и приёмка](06_BUILD_GITHUB.md)
+- [Передача для нового чата](09_NEW_CHAT_PROMPT.md)
 
-[Инструкция для нового чата](09_NEW_CHAT_PROMPT.md) · [Правила репозитория](../../AGENTS.md).
+Статус публикации и сборки сверяйте по GitHub Releases и Actions. Документация прежних выпусков доступна в истории их тегов.

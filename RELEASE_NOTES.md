@@ -1,21 +1,27 @@
-# Nocturne Notes 2.5.0 — Minimalist note editor
-Windows 11 x64 · MIT · English / Russian
+# Nocturne Notes 3.0
 
-- Optional SQLCipher protection, three-state lock / unlock / password setup, protected recovery.
-- Safe temporary drafts, pin group, improved save/recovery, search/replace and sidebar persistence.
-- Same approved interface; native security hardening, pinned runtime and comprehensive regression checks.
-- Nocturne Notes Setup.exe: per-user NSIS with shortcuts and .ns association.
-- Nocturne Notes Portable.exe: no installation, separate permanent AppData profile.
-- SHA256SUMS.txt verifies the corresponding build; unsigned EXEs may show Windows warning. Protection does not hide filenames or encrypt plaintext exports; no password reset.
-[User guide](docs/en/USER_GUIDE.md) · [Changelog](docs/en/CHANGELOG.md) · [Limitations](docs/en/10_RISKS_AND_DECISIONS.md)
+The release supports Windows 11 x64 with English and Russian interfaces. Setup is a per-user installer. Portable runs without installation and has separate preferences and recovery. Projects are local `.ns` files.
+
+- Organize projects with folders, pinned notes, tags, filters and sorting. Search and replace in the open note, the whole project or the filtered set.
+- Format notes with the floating toolbar, checklists, tables, text colors and highlighting. Optional title, word and character counts, dark and light themes, and seven editor fonts.
+- Capture a thought in a small separate window. Enable configurable global shortcuts for Quick Capture and the main window in Settings.
+- Import TXT and DOCX files. Export individual notes as TXT, HTML or Markdown. DOCX import preserves supported content and reports skipped elements.
+- Keep local scheduled backups, use optional SQLCipher password protection, and configure idle or Windows lock-screen locking. The update check links to the public stable release.
+
+Nocturne Notes 3.0 uses its own project format. An existing project created in an earlier generation must be opened in that generation. To carry over content, export notes to TXT and import those files into a new project. Plain-text transfer preserves text and loses rich formatting and project metadata. Keep originals and backups.
+
+The official downloads are [Nocturne.Notes.Setup.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Setup.exe) and [Nocturne.Notes.Portable.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Portable.exe). Verify with the release's SHA256SUMS.txt. Unsigned executables can trigger a Windows publisher warning.
 
 ## Русский
-Windows 11 x64 · MIT · английский / русский
 
-- Опциональная защита SQLCipher, трехрежимный замок / разблокировка / установка пароля, защищенное восстановление.
-- Безопасные черновики, закрепление, улучшенное сохранение/восстановление, поиск/замена и сохранение боковой панели.
-- Утвержденный интерфейс, усиление нативной безопасности, закрепленная среда, комплексные регрессионные проверки.
-- Nocturne Notes Setup.exe: NSIS для пользователя, ярлыки и ассоциация .ns.
-- Nocturne Notes Portable.exe: без установки, отдельный постоянный профиль AppData.
-- SHA256SUMS.txt проверяет соответствующую сборку; EXE без подписи могут вызвать предупреждение Windows. Защита не скрывает имена и не шифрует открытый экспорт; сброса пароля нет.
-[Руководство](docs/ru/USER_GUIDE.md) · [История версий](docs/ru/CHANGELOG.md) · [Ограничения](docs/ru/10_RISKS_AND_DECISIONS.md)
+Выпуск предназначен для Windows 11 x64. Интерфейс доступен на русском и английском. Setup устанавливается для текущего пользователя. Portable запускается без установки, настройки и восстановление у него отдельные. Проекты хранятся локально в файлах `.ns`.
+
+- Папки, закреплённые заметки, теги, фильтры и сортировка. Поиск и замена в заметке, во всём проекте или в отфильтрованных заметках.
+- Плавающая панель форматирования, чек-листы, таблицы, цвет текста и маркер. Заголовок заметки и счётчик можно включать отдельно. Две темы и семь шрифтов редактора.
+- Быстрая заметка в отдельном окне. Для неё и основного окна можно включить настраиваемые глобальные сочетания клавиш.
+- Импорт TXT и DOCX, экспорт отдельных заметок в TXT, HTML и Markdown. Импорт DOCX сохраняет поддерживаемое содержимое и сообщает о пропусках.
+- Локальные резервные копии по расписанию, защита проектов паролем через SQLCipher, блокировка по бездействию или при блокировке Windows. Проверка обновлений ведёт к стабильному публичному релизу.
+
+Nocturne Notes 3.0 использует свой формат проектов. Проект из предыдущего поколения приложения открывайте в том приложении, в котором он был создан. Для переноса содержимого экспортируйте заметки в TXT и импортируйте файлы в новый проект. При переносе сохраняется текст, а оформление и метаданные проекта теряются. Сохраните оригиналы и резервные копии.
+
+Официальные файлы — [Nocturne.Notes.Setup.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Setup.exe) и [Nocturne.Notes.Portable.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Portable.exe). Сверьте их с SHA256SUMS.txt из релиза. Для файлов без цифровой подписи Windows может показать предупреждение об издателе.

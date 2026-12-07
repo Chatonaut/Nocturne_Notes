@@ -1,0 +1,31 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {valid}=require('../ipc-contract');
+const id='123e4567-e89b-12d3-a456-426614174000';
+test('v3 folder and tag IPC contracts accept only bounded shapes',()=>{
+ assert.equal(valid('create-folder','Work'),true);
+ assert.equal(valid('create-tag','Тег'),true);
+ assert.equal(valid('rename-folder',{id,name:'Work'}),true);
+ assert.equal(valid('rename-tag',{id,name:'Tag'}),true);
+ assert.equal(valid('delete-folder',id),true);
+ assert.equal(valid('delete-tag',id),true);
+ assert.equal(valid('set-folder-expanded',{id,expanded:false}),true);
+ assert.equal(valid('set-note-tags',{id,tagIds:[id]}),true);
+ assert.equal(valid('move-note',{id,folderId:null}),true);
+ assert.equal(valid('move-note',{id,folderId:id}),true);
+ assert.equal(valid('set-sort',{mode:'created',direction:'desc'}),true);
+ assert.equal(valid('reorder-folders',[id]),true);
+ assert.equal(valid('reorder-pinned',[id]),true);
+});
+test('v3 folder and tag IPC contracts reject invalid, oversized and duplicate values',()=>{
+ assert.equal(valid('create-folder',''),false);
+ assert.equal(valid('create-folder','x'.repeat(257)),false);
+ assert.equal(valid('create-tag','a\u0000b'),false);
+ assert.equal(valid('rename-folder',{id,name:''}),false);
+ assert.equal(valid('set-folder-expanded',{id,expanded:1}),false);
+ assert.equal(valid('set-note-tags',{id,tagIds:Array(21).fill(id)}),false);
+ assert.equal(valid('set-note-tags',{id,tagIds:[id,id]}),false);
+ assert.equal(valid('move-note',{id,folderId:undefined}),false);
+ assert.equal(valid('set-sort',{mode:'other',direction:'asc'}),false);
+ assert.equal(valid('reorder-pinned',[id,id]),false);
+});

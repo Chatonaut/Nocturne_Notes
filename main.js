@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,shell,Menu,Tray,nativeImage,nativeTheme,screen} = require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,Menu,Tray,nativeImage,nativeTheme,screen,powerMonitor,globalShortcut,session} = require('electron');
 // Packaged diagnostic is intentionally isolated from normal profile initialization.
 // It cannot execute external JS or access a user-selected project.
 if(app.isPackaged&&process.argv.includes('--nocturne-verify-native')){
@@ -9,11 +9,15 @@ if(app.isPackaged&&process.argv.includes('--nocturne-verify-native')){
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
+const services=require('./v3-services');
 const {performance}=require('node:perf_hooks');
 const processStartedAt=performance.now();
 let backendReadyAt=0;
 let firstWindowCreatedAt=0;
-const {ProjectStore,newProject,exists,encryptedFile,sameFile,assertReplaceable,publishCopy}=require('./storage');
+const {exists,encryptedFile,sameFile,assertReplaceable,publishCopy}=require('./project-files');
+const {newProjectV3,ProjectStoreV3}=require('./storage-v3');
+// Open supported projects without modifying files in a foreign format.
+const openProjectStore=(file,password)=>new ProjectStoreV3(file,password);
 const {markdown:htmlToMarkdown,plainText:noteToText,exportHTML}=require('./html-content');
 const {valid:validIPC,sameLocalFileURL}=require('./ipc-contract');
 const {safeLink}=require('./content-policy');
@@ -23,15 +27,17 @@ const {isManagedDraft,withinDraftDirectory,cleanDrafts,safeDirectory}=require('.
 const {roundWindowRegion}=require('./window-shape');
 const {cornerResizeBounds}=require('./corner-resize');
 let win=null, store=null, prefs={}, prefsPath='', closeApproved=false, recovery=null;
-let tray=null,trayMenu=null,quitRequested=false,closePending=false,rendererReady=false;
+let tray=null,trayMenu=null,quitRequested=false,closePending=false,rendererReady=false,activateAfterClose=false;
 let lockedPath=null,pendingUnlock=null,pendingExternal=null,pendingDraftDecision=null,transitionBusy=false;
+let captureWindow=null,captureSession=null,autoLock=null,lockReceipt=null,lockInProgress=false,importJob=null,lastBackupRequest=0,lastUpdateCheck=0,latestUpdate=null,serviceTimer=null,lockIdleTimer=null;
+let lastUserActivityAt=Date.now();
 const isWin=process.platform==='win32';
-// Installed releases retain Electron's existing userData path for upgrades.
- // The Portable uses a separate profile from the installed edition.
- // Never move profiles. Managed temporary drafts have an explicit lifecycle.
+// Installed editions share one dedicated profile; Portable remains isolated.
+ // Upgrades and uninstall must never move or delete either user-data profile.
+ // Managed temporary drafts have an explicit lifecycle.
  const isPortable=app.isPackaged&&!!process.env.PORTABLE_EXECUTABLE_FILE;
- if(isPortable){
-  const profile=path.join(app.getPath('appData'),'Nocturne Notes Portable');
+ if(app.isPackaged){
+  const profile=path.join(app.getPath('appData'),isPortable?'Nocturne Notes 3.0 Experimental Portable':'Nocturne Notes 3.0 Experimental');
   fs.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
  }
 // CI-only startup trace. Fixed file in the existing profile, no command,
@@ -86,8 +92,7 @@ const {text:translate,errorText}=require('./i18n');
 const t=key=>translate(prefs?.settings?.language||'en',key);
 function readPrefs(){
  prefsPath=path.join(app.getPath('userData'),'preferences.json');
- try{prefs=JSON.parse(fs.readFileSync(prefsPath,'utf8'));}catch{prefs={};}
- if(!prefs||typeof prefs!=='object'||Array.isArray(prefs))prefs={};
+ prefs=services.readPreferences(prefsPath);
  if(!Array.isArray(prefs.recent))prefs.recent=[];
  // Respect valid saved preferences. Defaults apply only to missing or invalid values.
  prefs.settings=safeSettings(prefs.settings||{});
@@ -96,12 +101,13 @@ function writePrefs(){
  const dir=path.dirname(prefsPath);fs.mkdirSync(dir,{recursive:true});
  const tmp=prefsPath+'.tmp';fs.writeFileSync(tmp,JSON.stringify(prefs,null,2),{encoding:'utf8',flush:true});fs.renameSync(tmp,prefsPath);
 }
-function safeFileName(s){return s.replace(/[\\/:*?"<>|]/g,'_').slice(0,65)||t("Проект");}
 function ensureProject(){if(!store)throw new Error('Нет открытого проекта');}
-function projectData(){
+function ensureV3(){ensureProject();if(store.formatVersion!==3)throw new Error('Эта функция доступна только в проектах Nocturne Notes 3.0');}
+const projectLocale=()=>prefs.settings.language||'en';
+function projectData(snapshot){
  if(lockedPath&&!store)return {path:lockedPath,name:isDraftPath(lockedPath)?t('Новый проект'):path.basename(lockedPath,'.ns'),notes:[],activeId:null,encrypted:true,locked:true,isDraft:isDraftPath(lockedPath)};
  ensureProject();
- const snapshot=store.snapshot();
+ snapshot??=store.snapshot(projectLocale());
  const isDraft=isDraftPath(store.path);
  // The internal UUID remains on disk for crash-safe recovery but is never UI text.
  return {...snapshot,name:isDraft?t("Новый проект"):snapshot.name,isDraft};
@@ -117,9 +123,8 @@ function currentPath(){return store?.path||lockedPath;}
 function draftHasData(){
  const file=currentPath();if(!isDraftPath(file))return false;
  if(!store||store.encrypted)return true;
- const notes=store.snapshot().notes;
  const defaultTitles=['Новая заметка','Без названия','New note','New Note','Untitled',t('Новая заметка'),t('Без названия')];
- return notes.length!==1||notes.some(n=>n.pinned||!defaultTitles.includes(n.title)||n.html!=='<p></p>')||store.listTrash().length>0;
+ return store.draftHasData(defaultTitles);
 }
 function finishDraftDecision(choice){
  const pending=pendingDraftDecision;if(!pending)return;
@@ -138,7 +143,8 @@ async function confirmDraftLeave(){
  return choice==='discard'&&currentPath()===file;
 }
 async function transition(fn){
- if(transitionBusy||closePending)return null;
+ if(transitionBusy||closePending||autoLock||importJob)return null;
+ if(captureWindow)throw Error('Закройте окно быстрой заметки перед сменой проекта');
  transitionBusy=true;try{return await fn();}finally{transitionBusy=false;}
 }
 async function openWithDraft(file){
@@ -150,7 +156,7 @@ async function openWithDraft(file){
 function finishDraftExit(){
  const file=currentPath();
  if(store){store.close();store=null;}lockedPath=null;pendingUnlock=null;
- if(cleanupDrafts()){
+ if(!isDraftPath(file)||cleanupDrafts({only:file})){
   if(isDraftPath(file))prefs.lastProject=null;
   prefs.activeDraft=null;
  }else{
@@ -169,8 +175,9 @@ function remember(filePath){
  writePrefs();
 }
 function changeProject(filePath,password=null){
+ if(autoLock||importJob||captureWindow)throw Error('Project is busy');
  if(store&&sameFile(store.path,filePath))return projectData();
- const next=new ProjectStore(filePath,password),old=store,oldPath=currentPath();
+ const next=openProjectStore(filePath,password),old=store,oldPath=currentPath();
  const previous={lastProject:prefs.lastProject,activeDraft:prefs.activeDraft,recent:prefs.recent};
  try{
   if(recovery)recovery.restore(next);
@@ -183,6 +190,7 @@ function changeProject(filePath,password=null){
  return projectData();
 }
 function requestOpen(file){
+ if(autoLock||importJob||captureWindow)throw Error('Project is busy');
  if(store&&sameFile(store.path,file))return projectData();
  if(encryptedFile(file)){
   const token=crypto.randomUUID();pendingUnlock={token,file};
@@ -206,6 +214,7 @@ function cleanupDeletedRecovery(id){
  if(!store.encrypted){try{recovery.remove(store.path,id);}catch(e){console.warn('Recovery cleanup failed:',e.message);}}
 }
 function changeProtection(password){
+ if(autoLock||importJob||captureWindow)throw Error('Project is busy');
  ensureProject();
  const old=store,source=old.path,tmp=source+'.'+crypto.randomUUID()+'.tmp';
  // Replacing a hard-linked file leaves the original bytes at its other names.
@@ -218,8 +227,8 @@ function changeProtection(password){
   recovery.clearProject(source); // never keep an old plaintext recovery sidecar
   old.close();store=null;
   try{publishCopy(tmp,source,true);}
-  catch(e){store=new ProjectStore(source,prior);throw e;}
-  try{store=new ProjectStore(source,password);}
+  catch(e){store=openProjectStore(source,prior);throw e;}
+  try{store=openProjectStore(source,password);}
   catch(e){
    // The complete destination was reopened and verified before replacement.
    // Preserve it; do not guess or roll back by recreating plaintext.
@@ -236,7 +245,7 @@ function launchFile(argv,cwd=process.cwd()){
 function createDraft(){
  const file=path.join(draftDirectory(),`draft-${crypto.randomUUID()}.ns`);
  safeDirectory(draftDirectory());
- newProject(file,[{title:t("Новая заметка"),html:'<p></p>'}]);
+ newProjectV3(file,[{title:t("Новая заметка"),html:'<p></p>'}]);
  return changeProject(file);
 }
 function initProject(){
@@ -245,13 +254,15 @@ function initProject(){
  // restore-last-project is disabled; a CLI open is deferred until recovery.
  safeDirectory(draftDirectory());
  const crashed=isDraftPath(prefs.activeDraft)&&exists(prefs.activeDraft)?prefs.activeDraft:null;
- if(!cleanupDrafts({keep:crashed}))throw new Error('Не удалось очистить черновики');
+ // Preserve any orphaned experimental drafts; never bulk-delete at startup.
  if(crashed){
-  const st=fs.lstatSync(crashed);
-  if(!st.isFile()||st.isSymbolicLink())throw new Error('Не удалось очистить черновики');
-  if(cli&&!sameFile(cli,crashed))pendingExternal=cli;
-  if(encryptedFile(crashed)){lockedPath=crashed;return projectData();}
-  return changeProject(crashed);
+  try{
+   const st=fs.lstatSync(crashed);
+   if(!st.isFile()||st.isSymbolicLink())throw new Error('Unsafe draft file');
+   if(cli&&!sameFile(cli,crashed))pendingExternal=cli;
+   if(encryptedFile(crashed)){lockedPath=crashed;return projectData();}
+   return changeProject(crashed);
+  }catch(cause){throw new Error(t('Не удалось восстановить черновик'),{cause});}
  }
  const candidates=[cli,...(prefs.settings.restoreLastProject?[prefs.lastProject]:[])].filter(p=>p&&!isDraftPath(p));
  for(const p of candidates){try{if(exists(p)){if(encryptedFile(p)){lockedPath=p;return projectData();}return changeProject(p);}}catch(err){console.error('Could not open project',err.message)}}
@@ -286,6 +297,10 @@ function installTextContextMenu(){
    {label:t("Копировать"),role:'copy',enabled:!!flags.canCopy},
    {label:t("Вставить"),role:'paste',enabled:!!flags.canPaste},
    {type:'separator'},{label:t("Выделить все"),role:'selectAll'});
+  if(params.inputFieldType!=='password'){
+   const cmd=(ru,en,action)=>({label:prefs.settings.language==='ru'?ru:en,click:()=>win.webContents.send('app:editor-structure',{action,x:params.x,y:params.y})});
+   items.push({type:'separator'},cmd('Чек-лист','Checklist','checklist'),cmd('Таблица…','Table…','manage-or-insert'));
+  }
   Menu.buildFromTemplate(items).popup({window:win});
  });
 }
@@ -335,10 +350,49 @@ function destroyTray(){
  if(tray&&!tray.isDestroyed())tray.destroy();
  tray=null;trayMenu=null;
 }
-function showWindow(){
- if(!win||win.isDestroyed()||!rendererReady)return;
- if(win.isMinimized())win.restore();
- win.show();win.focus();
+// Windows DWM may briefly replay a previously hidden transparent surface.
+ // Mask only the subsequent tray/lock reveal, not the first-frame startup.
+ let revealTimer=null;
+ function cancelWindowReveal(){if(revealTimer!==null){clearTimeout(revealTimer);revealTimer=null;}}
+ function hideMainWindow(){
+  cancelWindowReveal();if(!win||win.isDestroyed())return;
+  if(alphaMode){try{win.setOpacity(0);}catch{}}
+  win.hide();
+ }
+ function showHiddenWindow(){
+  if(!alphaMode){win.show();return;}
+  const owner=win;cancelWindowReveal();
+  try{owner.setOpacity(0);}catch{owner.show();return;}
+  owner.show();
+  revealTimer=setTimeout(()=>{
+   revealTimer=null;
+   if(owner!==win||owner.isDestroyed()||!owner.isVisible()||owner.isMinimized()||autoLock||lockReceipt||lockInProgress)return;
+   try{owner.setOpacity(1);}catch(error){console.warn('Window reveal opacity:',error.message);}
+  },180);
+ }
+ function showWindow(){
+ if(!win||win.isDestroyed()||!rendererReady||autoLock||lockReceipt||lockInProgress)return;
+ // A global shortcut may not immediately refresh Windows' system-idle clock.
+ // Treat an explicit app activation as input, then continue honoring OS-wide idle.
+ lastUserActivityAt=Date.now();
+ if(closePending&&!quitRequested){activateAfterClose=true;return;}
+ if(win.isMinimized()){win.restore();return;}
+ if(!win.isVisible()){showHiddenWindow();return;}
+ if(revealTimer!==null)return;
+ if(alphaMode&&win.getOpacity()!==1)win.setOpacity(1);
+ if(!win.isFocused())win.focus();
+}
+function toggleMainWindow(){
+ if(!win||win.isDestroyed()||!rendererReady||autoLock||lockReceipt||lockInProgress||quitRequested)return;
+ if(closePending||win.isMinimized()||!win.isVisible()||!win.isFocused()){
+  showWindow();
+  return;
+ }
+ if(transitionBusy||importJob||captureWindow)return;
+ lastUserActivityAt=Date.now();
+ stopCornerDrag();
+ if(prefs.settings.minimizeToTray&&tray&&!tray.isDestroyed())hideMainWindow();
+ else win.minimize();
 }
 function requestQuit(){
  quitRequested=true;
@@ -381,15 +435,33 @@ function syncTray(){
  }
 }
 // Test access stays in the Electron main process, never in the renderer bridge.
-if(!app.isPackaged)module.exports={getTray:()=>tray,getTrayMenu:()=>trayMenu,trayImage};
+if(!app.isPackaged)module.exports={getTray:()=>tray,getTrayMenu:()=>trayMenu,trayImage,showWindow,toggleMainWindow};
+function initialWindowBounds(saved={}){
+ const width=Math.max(740,Number.isSafeInteger(saved.width)?saved.width:1400);
+ const height=Math.max(480,Number.isSafeInteger(saved.height)?saved.height:800);
+ const {x,y}=saved;
+ if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return {width,height};
+ const visible=screen.getAllDisplays().some(({workArea:area})=>{
+  const titleWidth=Math.min(x+width,area.x+area.width)-Math.max(x,area.x);
+  const titleHeight=Math.min(y+48,area.y+area.height)-Math.max(y,area.y);
+  return titleWidth>=120&&titleHeight>=24;
+ });
+ if(visible)return {x,y,width,height};
+ const area=screen.getPrimaryDisplay().workArea;
+ const fittedWidth=Math.max(740,Math.min(width,area.width));
+ const fittedHeight=Math.max(480,Math.min(height,area.height));
+ return {
+  x:area.x+Math.max(0,Math.floor((area.width-fittedWidth)/2)),
+  y:area.y+Math.max(0,Math.floor((area.height-fittedHeight)/2)),
+  width:fittedWidth,height:fittedHeight
+ };
+}
 function makeWindow(){
- rendererReady=false;closePending=false;quitRequested=false;
+ rendererReady=false;closePending=false;quitRequested=false;activateAfterClose=false;
  appliedRegionKey='';manualMaximized=false;restoreBounds=null;
- const bounds=prefs.bounds || {};
  firstWindowCreatedAt=performance.now();
  win=new BrowserWindow({
-  width:Math.max(740,bounds.width||1350),height:Math.max(480,bounds.height||790),
-  x:Number.isFinite(bounds.x)?bounds.x:undefined,y:Number.isFinite(bounds.y)?bounds.y:undefined,
+  ...initialWindowBounds(prefs.bounds||{}),
   minWidth:740,minHeight:480,show:false,frame:false,
   transparent:!isWin||alphaMode,
   backgroundColor:isWin&&!alphaMode?'#050505':'#00000000',backgroundMaterial:'none',
@@ -411,15 +483,16 @@ function makeWindow(){
  win.on('resize',updateWindowRegion);
  win.on('resized',updateWindowRegion);
  win.on('restore',updateWindowRegion);
+ win.on('hide',cancelWindowReveal);
+ win.on('minimize',()=>{if(revealTimer!==null){cancelWindowReveal();if(alphaMode)win.setOpacity(1);}});
+ win.on('closed',cancelWindowReveal);
  win.on('maximize',updateWindowRegion);
  win.on('unmaximize',updateWindowRegion);
  configureSpellchecker();installTextContextMenu();
- win.webContents.setWindowOpenHandler(({url})=>{if(safeLink(url))void shell.openExternal(url).catch(()=>{});return {action:'deny'};});
+ win.webContents.setWindowOpenHandler(({url})=>{const checked=safeLink(url);if(checked)void shell.openExternal(checked).catch(()=>{});return {action:'deny'};});
   win.webContents.on('will-navigate',event=>event.preventDefault());
   win.webContents.on('will-frame-navigate',event=>event.preventDefault());
   win.webContents.on('will-attach-webview',event=>event.preventDefault());
-  win.webContents.session.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
-  win.webContents.session.setPermissionCheckHandler(()=>false);
  if(traceStartup){
   win.webContents.on('preload-error',(_event,_preloadPath,error)=>startupTrace('preload-error',{message:String(error?.message||error).slice(0,500)}));
   win.webContents.on('render-process-gone',(_event,details)=>startupTrace('render-process-gone',{reason:details.reason,exitCode:details.exitCode}));
@@ -480,11 +553,138 @@ function handler(name,fn){ipcMain.handle(name,async(event,arg)=>{try{
   if(name==='bootstrap')startupTrace('bootstrap-rejected',{senderURL:event.senderFrame?.url,expectedURL:pathToFileURL(path.join(__dirname,'index.html')).href});
   throw new Error('Недопустимый запрос');
  }
+ if(lockInProgress)throw Error('Project is locking');
+ if(autoLock&&!['lock-project','save-recovery-draft','update-note','update-notes','cancel-import','draft-decision'].includes(name))throw Error('Project is locking');
+ if(autoLock&&['save-recovery-draft','update-note','update-notes'].includes(name)&&!(Array.isArray(arg)?arg:[arg]).every(n=>n?.id===autoLock.activeId))throw Error('Project is locking');
  const result=await fn(arg);
  if(name==='bootstrap')startupTrace('bootstrap-ok');
  return result;
  }catch(error){if(name==='bootstrap')startupTrace('bootstrap-error',{message:String(error?.message||error).slice(0,500)});const message=errorText(prefs.settings.language,error?.message);if(message!==error?.message)throw new Error(message);throw error;}});}
+
+function notifyMain(channel,data){if(win&&!win.isDestroyed()&&rendererReady)win.webContents.send(channel,data);}
+function captureTrusted(e){return !!captureWindow&&!captureWindow.isDestroyed()&&e.sender===captureWindow.webContents&&e.senderFrame===e.sender.mainFrame&&sameLocalFileURL(e.senderFrame.url,pathToFileURL(path.join(__dirname,'capture.html')).href)&&captureSession?.owner===store;}
+function closeCapture(){if(captureWindow&&!captureWindow.isDestroyed())captureWindow.destroy();}
+function flushCapture(mask=false){
+ if(!captureWindow||captureWindow.isDestroyed()||captureSession?.committed)return Promise.resolve(true);
+ if(mask)captureWindow.hide();
+ if(captureSession.flush)return captureSession.flush.promise;
+ const s=captureSession,token=crypto.randomUUID();let resolve;
+ const promise=new Promise(r=>{resolve=r;});
+ const timer=setTimeout(()=>{if(s.flush?.token===token){s.flush=null;resolve(false);}},5000);
+ s.flush={token,promise,resolve:ok=>{clearTimeout(timer);s.flush=null;resolve(ok);}};
+ captureWindow.webContents.send('capture:flush',{token,mask});return promise;
+}
+function openCapture(){
+ if(autoLock||lockReceipt||lockInProgress||importJob||transitionBusy||closePending)return false;
+ if(!store){showWindow();notifyMain('app:capture-unlock');return false;}
+ if(captureWindow&&!captureWindow.isDestroyed()){captureWindow.show();captureWindow.focus();return true;}
+ const draft=store.captureDraft()||{requestId:crypto.randomUUID(),revision:1,title:'',body:''};
+ const w=new BrowserWindow({width:520,height:340,minWidth:390,minHeight:290,show:false,frame:false,autoHideMenuBar:true,title:(prefs.settings.language==='ru'?'Быстрая заметка':'Quick Capture')+' — Nocturne Notes',backgroundColor:prefs.settings.theme==='light'?'#f4f4f4':'#141414',webPreferences:{preload:path.join(__dirname,'capture-preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
+ w.removeMenu();captureWindow=w;captureSession={owner:store,requestId:draft.requestId,draft,committed:false,flush:null};
+ w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',e=>e.preventDefault());w.webContents.on('will-attach-webview',e=>e.preventDefault());
+ w.on('ready-to-show',()=>{if(!autoLock&&!lockInProgress)w.show();});
+ w.on('close',e=>{e.preventDefault();if(captureSession?.committed){closeCapture();return;}void flushCapture(false).then(ok=>{if(ok)closeCapture();else if(!autoLock&&!w.isDestroyed())w.show();});});
+ w.on('closed',()=>{captureSession?.flush?.resolve(false);captureWindow=null;captureSession=null;});
+ void w.loadFile(path.join(__dirname,'capture.html')).catch(()=>closeCapture());return true;
+}
+function installCaptureHandlers(){
+ const guard=(name,fn)=>ipcMain.handle(name,async(e,d)=>{if(!captureTrusted(e))throw Error('Invalid capture sender');try{return await fn(d);}catch(error){throw new Error(errorText(prefs.settings.language,error?.message));}});
+ const validate=d=>{store._captureValidate(d);if(d.requestId!==captureSession.requestId||captureSession.committed)throw Error('Invalid capture request');};
+ guard('capture:bootstrap',()=>({draft:captureSession.draft,language:prefs.settings.language,theme:prefs.settings.theme,project:isDraftPath(store.path)?'':path.basename(store.path,'.ns')}));
+ guard('capture:draft',d=>{validate(d);return store.saveCaptureDraft(d);});
+ guard('capture:save',d=>{if(autoLock||lockInProgress)throw Error('Project is locking');validate(d);const id=store.commitCapture(d,prefs.settings.language==='ru'?'Входящие':'Inbox',t('Новая заметка'));captureSession.committed=true;notifyMain('app:project-changed',projectData());return id;});
+ guard('capture:discard',id=>{if(autoLock||lockInProgress||id!==captureSession.requestId)throw Error('Invalid capture request');store.discardCapture(id);captureSession.committed=true;return true;});
+ ipcMain.on('capture:flushed',(e,d)=>{if(captureTrusted(e)&&captureSession.flush?.token===d?.token&&typeof d.ok==='boolean')captureSession.flush.resolve(d.ok);});
+ ipcMain.on('capture:close',e=>{if(captureTrusted(e))captureWindow.close();});
+}
+function requestAutoLock(){
+ if(!store?.encrypted||!rendererReady||autoLock||lockReceipt||!win||win.isDestroyed())return;
+ const visible=win.isVisible()&&!win.isMinimized();
+ // Conceal first; a lock never needs to deserialize every note body.
+ hideMainWindow();if(captureWindow)captureWindow.hide();
+ autoLock={token:crypto.randomUUID(),owner:store,activeId:null,visible};
+ try{autoLock.activeId=store.activeId();}catch{console.error('Could not read active note during lock');}
+ cancelImport();
+ if(pendingDraftDecision)finishDraftDecision('cancel');
+ notifyMain('app:auto-lock',{token:autoLock.token});
+}
+function applyShortcuts(next,previous=null){
+ globalShortcut.unregisterAll();
+ try{
+  for(const [enabled,key,fn] of [[next.showShortcut,next.showAccelerator,toggleMainWindow],[next.captureShortcut,next.captureAccelerator,()=>{try{openCapture();}catch(e){console.error(e.message);}}]])if(enabled&&!globalShortcut.register(key,fn))throw Error('Не удалось зарегистрировать горячую клавишу: '+key);
+ }catch(e){globalShortcut.unregisterAll();if(previous){try{applyShortcuts(previous);}catch{}}throw e;}
+}
+async function importRequest(options){
+ ensureV3();if(autoLock||importJob||captureWindow||transitionBusy)throw Error('Project is busy');
+ const owner=store,job={owner,token:crypto.randomUUID(),phase:'picker',cancelled:false};importJob=job;
+ const ru=prefs.settings.language==='ru';
+ try{
+  const choice=await dialog.showOpenDialog(win,{title:ru?'Импорт':'Import',properties:options.mode==='folder'?['openDirectory']:['openFile','multiSelections'],...(options.mode==='files'?{filters:[{name:ru?'Текстовые файлы и документы Word':'Text and Word documents',extensions:['txt','docx']}]}:{})});
+  if(choice.canceled||job.cancelled||importJob!==job||store!==owner||autoLock)return null;
+  job.plan=services.listTxt(choice.filePaths,options.mode,options.mode==='folder'?null:options.folderId);
+  job.phase='preview';return {token:job.token,count:job.plan.files.length,bytes:job.plan.bytes,skipped:job.plan.skipped};
+ }finally{if(importJob===job&&job.phase!=='preview')importJob=null;}
+}
+async function commitImport(token){
+ const job=importJob;if(!job||job.token!==token||job.phase!=='preview'||job.cancelled||store!==job.owner||autoLock)throw Error('Invalid import request');
+ job.phase='running';
+ try{
+  const result=await services.importTxt(job.owner,job.plan,{choice:'auto',stopped:()=>job.cancelled||store!==job.owner||!!autoLock,progress:data=>notifyMain('app:import-progress',data)});
+  return {...result,project:autoLock?null:projectData()};
+ }finally{if(importJob===job)importJob=null;}
+}
+function cancelImport(){if(importJob){importJob.cancelled=true;if(importJob.phase!=='running')importJob=null;}return true;}
+async function chooseBackupDirectory(){
+ const result=await dialog.showOpenDialog(win,{title:prefs.settings.language==='ru'?'Каталог резервных копий':'Backup folder',properties:['openDirectory','createDirectory']});
+ if(result.canceled||autoLock)return null;const dir=services.safeDir(result.filePaths[0]);
+ if(withinDraftDirectory(draftDirectory(),dir))throw Error('Choose a different backup directory');
+ const old=prefs.backupDirectory;prefs.backupDirectory=dir;try{writePrefs();}catch(e){prefs.backupDirectory=old;throw e;}return dir;
+}
+function backupHistory(owner){const key=services.backupIdentity(owner.path);if(!key)throw Error('Cannot identify project');const manifest=prefs.backupManifest||{};return {key,entries:Array.isArray(manifest[key])?manifest[key]:[]};}
+async function backupNow(manual){
+ ensureV3();if(autoLock||importJob||captureWindow||transitionBusy)throw Error('Project is busy');
+ const owner=store;if(!manual&&(!prefs.settings.backupEnabled||isDraftPath(owner.path)))return null;
+ if(owner.captureHasData()){if(!manual)return null;throw Error('Finish or discard the Quick Capture draft before backup');}
+ if(!prefs.backupDirectory){if(!manual||!await chooseBackupDirectory())return null;}
+ if(owner!==store||autoLock||lockInProgress||importJob||captureWindow||transitionBusy)return null;
+ const {key,entries}=backupHistory(owner),last=entries.at(-1);
+ if(!manual&&last&&prefs.settings.backupChangedOnly&&last.revision===owner.revision())return null;
+ const entry=services.backupProject(owner,prefs.backupDirectory);
+ prefs.backupManifest={...(prefs.backupManifest||{}),[key]:[...entries,entry]};writePrefs();
+ const kept=[...prefs.backupManifest[key]];while(kept.length>prefs.settings.backupRetention){const candidate=kept[0];try{if(!services.deleteOwnedBackup(candidate,prefs.backupDirectory))break;kept.shift();}catch{break;}}
+ prefs.backupManifest[key]=kept;writePrefs();return {at:entry.at,file:entry.file};
+}
+async function checkUpdates(manual){
+ if(!manual&&prefs.settings.updateMode==='off')return null;
+ lastUpdateCheck=Date.now();const result=await services.checkUpdate(app.getVersion(),isPortable);latestUpdate=result;
+ if(!manual&&result.available&&result.tag!==prefs.skippedUpdate&&store&&!autoLock&&!lockReceipt)notifyMain('app:update-available',result);
+ return result;
+}
+function startServices(){
+ try{applyShortcuts(prefs.settings);}catch(e){dialog.showErrorBox('Nocturne Notes',e.message);}
+ powerMonitor.on('lock-screen',()=>{if(prefs.settings.lockScreen)requestAutoLock();});
+ powerMonitor.on('suspend',()=>{if(prefs.settings.idleLock)requestAutoLock();});
+ lockIdleTimer=setInterval(()=>{const idle=Math.min(powerMonitor.getSystemIdleTime(),Math.max(0,Math.floor((Date.now()-lastUserActivityAt)/1000)));if(prefs.settings.idleLock&&store?.encrypted&&idle>=prefs.settings.idleMinutes*60)requestAutoLock();},1000);
+ serviceTimer=setInterval(()=>{
+  if(!rendererReady||!store||autoLock||lockReceipt||lockInProgress||importJob||captureWindow||transitionBusy||closePending)return;
+  const now=Date.now(),s=prefs.settings;
+  if(s.backupEnabled&&prefs.backupDirectory&&!isDraftPath(store.path)&&now-lastBackupRequest>=60000){lastBackupRequest=now;try{const last=backupHistory(store).entries.at(-1);if(!last||now-last.at>=s.backupHours*3600000)notifyMain('app:backup-due');}catch{}}
+  if(s.updateMode!=='off'&&(!lastUpdateCheck||s.updateMode==='daily'&&now-lastUpdateCheck>=86400000))void checkUpdates(false).catch(e=>console.warn('Update check:',e.message));
+ },30000);
+}
+
 function installHandlers(){
+ installCaptureHandlers();
+ ipcMain.on('app:lock-complete',(event,token)=>{if(trustedSender(event)&&lockReceipt?.token===token){const visible=lockReceipt.visible;lockReceipt=null;if(visible)showWindow();}});
+ handler('capture-open',openCapture);
+ handler('import-txt',importRequest);
+ handler('commit-import',commitImport);
+ handler('cancel-import',cancelImport);
+ handler('backup-directory',chooseBackupDirectory);
+ handler('backup-now',backupNow);
+ handler('check-update',()=>checkUpdates(true));
+ handler('open-update',()=>{if(!latestUpdate?.available)return false;return shell.openExternal(latestUpdate.url).then(()=>true);});
+ handler('update-skip',tag=>{if(latestUpdate?.tag!==tag)return false;prefs.skippedUpdate=tag;writePrefs();return true;});
  // Win32 shaped corners are not clickable outside their real silhouette.
  // Invisible inner-corner handles initiate a mouse-captured resize without
  // adding pixels outside the rounded window.
@@ -533,17 +733,18 @@ function installHandlers(){
  handler('update-settings',updates=>{
   const old=prefs.settings,next=safeSettings({...old,...updates});
   if(JSON.stringify(old)!==JSON.stringify(next)){
-   prefs.settings=next;
+   applyShortcuts(next,old);prefs.settings=next;
    if((old.minimizeToTray!==next.minimizeToTray||old.language!==next.language)&&!syncTray()){
-    prefs.settings=old;syncTray();throw new Error('Не удалось создать значок в трее');
+    prefs.settings=old;applyShortcuts(old);syncTray();throw new Error('Не удалось создать значок в трее');
    }
    try{writePrefs();}
    catch(error){
-    prefs.settings=old;
+    prefs.settings=old;applyShortcuts(old);
     if(old.minimizeToTray!==next.minimizeToTray||old.language!==next.language)syncTray();
     throw error;
    }
    if(old.spellcheckEnabled!==next.spellcheckEnabled)configureSpellchecker();
+   nativeTheme.themeSource=next.theme;
   }
   return {...prefs.settings};
  });
@@ -587,12 +788,17 @@ function installHandlers(){
   try{if(!store.verifyPassword(old))throw new Error('Неверный пароль');return changeProtection(null);}
   finally{old.fill(0);}
  });
- handler('lock-project',()=>{
+ handler('lock-project',async()=>{
   ensureProject();if(!store.encrypted)throw new Error('Недопустимый запрос');
-  const file=store.path;store.close();store=null;lockedPath=file;pendingUnlock=null;
-  return {project:projectData(),request:lockedRequest()};
+  const owner=store;lockInProgress=true;
+  try{
+   if(captureWindow&&!await flushCapture(true))throw Error('Quick Capture recovery failed');
+   if(store!==owner)throw Error('Project changed during lock');
+   closeCapture();const receipt=autoLock;const file=owner.path;owner.close();store=null;lockedPath=file;pendingUnlock=null;autoLock=null;lockReceipt=receipt;
+   return {project:projectData(),request:lockedRequest(),autoToken:receipt?.token};
+  }finally{lockInProgress=false;}
  });
- handler('create-note',()=>{ensureProject();const n=store.addNote(t('Новая заметка'));return n;});
+ handler('create-note',folderId=>{ensureV3();return store.addNote(t('Новая заметка'),folderId??null);});
  handler('update-note',n=>{
   ensureProject();const [saved]=store.updateNotes([n]);
   if(!store.encrypted){try{recovery.remove(store.path,n.id);}catch(e){console.warn('Recovery cleanup failed:',e.message);}}
@@ -604,27 +810,47 @@ function installHandlers(){
   return saved;
  });
  handler('select-note',id=>{ensureProject();store.selectNote(id);return true;});
- handler('delete-note',id=>{ensureProject();store.trashNote(id);cleanupDeletedRecovery(id);return projectData();});
- handler('duplicate-note',id=>{ensureProject();store.duplicateNote(id,t(' — копия'));return projectData();});
- handler('set-note-pinned',({id,pinned})=>{ensureProject();store.setPinned(id,pinned);return projectData();});
+ handler('delete-note',id=>{ensureProject();const snapshot=store.trashNote(id,projectLocale());cleanupDeletedRecovery(id);return projectData(snapshot);});
+ handler('duplicate-note',id=>{ensureProject();return projectData(store.duplicateNote(id,t(' — копия'),projectLocale()));});
+ handler('set-note-pinned',({id,pinned})=>{ensureProject();return projectData(store.setPinned(id,pinned,projectLocale()));});
  handler('list-trash',()=>{ensureProject();return store.listTrash();});
  handler('restore-trash',id=>{
   ensureProject();
   // Clear a stale plaintext recovery before restoring the live row, so a
   // failed cleanup cannot let it overwrite the restored note on next open.
   if(!store.encrypted&&store.listTrash().some(n=>n.id===id))recovery.remove(store.path,id);
-  store.restoreTrash(id);return projectData();
+  return projectData(store.restoreTrash(id,projectLocale()));
  });
  handler('purge-trash',id=>{ensureProject();store.purgeTrash(id);return true;});
  handler('always-on-top',value=>{if(typeof value==='boolean')win.setAlwaysOnTop(value);return win.isAlwaysOnTop();});
  handler('reorder-notes',ids=>{ensureProject();store.reorder(ids);return true;});
+
+ handler('create-folder',name=>{ensureV3();store.createFolder(name);return projectData();});
+ handler('rename-folder',({id,name})=>{ensureV3();store.renameFolder(id,name);return projectData();});
+ handler('delete-folder',id=>{
+  ensureV3();
+  const ids=store.noteIdsInFolder(id),snapshot=store.deleteFolder(id,projectLocale());
+  for(const noteId of ids)cleanupDeletedRecovery(noteId);
+  return projectData(snapshot);
+ });
+ handler('set-folder-expanded',({id,expanded})=>{ensureV3();store.setFolderExpanded(id,expanded);return projectData();});
+ handler('reorder-folders',ids=>{ensureV3();store.reorderFolders(ids);return projectData();});
+ handler('create-tag',name=>{ensureV3();store.createTag(name);return projectData();});
+ handler('create-tags',names=>{ensureV3();const tags=store.createTags(names);return {tags,project:projectData()};});
+ handler('rename-tag',({id,name})=>{ensureV3();store.renameTag(id,name);return projectData();});
+ handler('delete-tag',id=>{ensureV3();store.deleteTag(id);return projectData();});
+ handler('set-note-tags',({id,tagIds})=>{ensureV3();store.setNoteTags(id,tagIds);return projectData();});
+ handler('move-note',({id,folderId})=>{ensureV3();store.moveNote(id,folderId);return projectData();});
+ handler('set-sort',({mode,direction})=>{ensureV3();store.setSort(mode,direction);return projectData();});
+ handler('reorder-pinned',ids=>{ensureV3();store.reorderPinned(ids);return projectData();});
+
  handler('set-sidebar',v=>{const old=prefs.sidebarCollapsed;const next=!!v;if(old===next)return true;prefs.sidebarCollapsed=next;try{writePrefs();}catch(e){prefs.sidebarCollapsed=old;throw new Error('Не удалось сохранить настройки',{cause:e});}return true;});
  handler('export-note',async({id,format,confirmPlaintext})=>{
-  ensureProject();if(store.encrypted&&confirmPlaintext!==true)throw new Error('Требуется подтверждение экспорта');const note=store.snapshot().notes.find(n=>n.id===id);
+  ensureProject();const owner=store;if(store.encrypted&&confirmPlaintext!==true)throw new Error('Требуется подтверждение экспорта');const note=store.noteContent(id);
   if(!note)throw new Error('Заметка не найдена');
   if(!['txt','html','md'].includes(format))throw new Error('Недопустимый формат');
-  const result=await dialog.showSaveDialog(win,{title:t("Экспорт заметки"),defaultPath:`${safeFileName(note.title)}.${format}`,filters:[{name:format.toUpperCase(),extensions:[format]}]});
-  if(result.canceled)return null;
+  const result=await dialog.showSaveDialog(win,{title:t("Экспорт заметки"),defaultPath:`${services.exportBaseName(note.title,t("Проект"))}.${format}`,filters:[{name:format.toUpperCase(),extensions:[format]}]});
+  if(result.canceled||store!==owner||autoLock)return null;
   const body=format==='html'?exportHTML(note.title,note.html):(format==='md'?htmlToMarkdown(note.html):noteToText(note.html));
   if(sameFile(result.filePath,store.path)||path.extname(result.filePath).toLowerCase()==='.ns')throw new Error('Выберите другое имя файла');
   fs.writeFileSync(result.filePath,body,'utf8');return result.filePath;
@@ -640,26 +866,28 @@ function installHandlers(){
  ipcMain.on('app:ready-to-close',async(event,ok)=>{
   if(!trustedSender(event)||!closePending||typeof ok!=='boolean'||pendingDraftDecision)return;
   try{
-   if(ok!==true||transitionBusy){quitRequested=false;showWindow();return;}
+   if(ok!==true||transitionBusy||importJob||autoLock||captureWindow){quitRequested=false;showWindow();return;}
    if(!quitRequested&&prefs.settings.minimizeToTray&&tray&&!tray.isDestroyed()){
-    stopCornerDrag();win.hide();return;
+    stopCornerDrag();if(!activateAfterClose)hideMainWindow();return;
    }
    if(!await confirmDraftLeave()){quitRequested=false;showWindow();return;}
    finishDraftExit();closeApproved=true;win.close();
   }catch(error){quitRequested=false;if(win&&!win.isDestroyed())showWindow();dialog.showErrorBox('Nocturne Notes',errorText(prefs.settings.language,error.message));}
-  finally{closePending=false;if(pendingExternal&&win&&!win.isDestroyed()&&!closeApproved)win.webContents.send('app:external-open');}
+  finally{const activate=activateAfterClose;activateAfterClose=false;closePending=false;if(activate&&!quitRequested&&!closeApproved)showWindow();if(pendingExternal&&win&&!win.isDestroyed()&&!closeApproved)win.webContents.send('app:external-open');}
  });
 }
 async function saveAs(){
- ensureProject();
+ ensureProject();if(captureWindow||importJob||autoLock)throw Error('Project is busy');const owner=store;
  const old=store.path;
  const result=await dialog.showSaveDialog(win,{title:t("Сохранить проект Nocturne Notes"),defaultPath:projectData().isDraft?t("Новый проект.ns"):path.basename(old),filters:[{name:t("Проект Nocturne Notes"),extensions:['ns']}]});
- if(result.canceled)return null;
+ if(result.canceled||owner!==store||autoLock||captureWindow)return null;
  let target=result.filePath;
  if(path.extname(target).toLowerCase()!=='.ns')target+='.ns';
  if(withinDraftDirectory(draftDirectory(),target))throw new Error('Выберите другое расположение проекта');
  if(sameFile(target,old))return {path:old,name:projectData().name};
  const overwrite=exists(target);
+ // A development build never replaces an existing named project, including v1.
+ if(overwrite)throw new Error('Нельзя перезаписать существующий проект');
  // The native Windows Save dialog already confirms the exact selected path.
  // If adding .ns changes the destination, confirm that actual path separately.
  if(overwrite&&target!==result.filePath){
@@ -678,14 +906,17 @@ app.on('second-instance',(_event,argv,cwd)=>{const file=launchFile(argv,cwd);if(
 app.whenReady().then(()=>{
  backendReadyAt=performance.now();
  startupTrace('app-ready');
- if(isWin)app.setAppUserModelId(isPortable?'com.nocturnenotes.desktop.portable':'com.nocturnenotes.desktop');
- recovery=new RecoveryStore(path.join(app.getPath('userData'),'recovery'));readPrefs();initProject();
+ session.defaultSession.setPermissionCheckHandler(()=>false);
+ session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
+ if(isWin)app.setAppUserModelId(isPortable?'com.nocturnenotes.experimental.portable':'com.nocturnenotes.experimental');
+ recovery=new RecoveryStore(path.join(app.getPath('userData'),'recovery'));readPrefs();nativeTheme.themeSource=prefs.settings.theme;initProject();
  startupTrace('project-initialized',{hasProject:!!store||!!lockedPath,launchArgument:!!launchFile(process.argv),draft:!!store&&isDraftPath(store.path)});
  installHandlers();
  if(!syncTray()){prefs.settings.minimizeToTray=false;writePrefs();}
- makeWindow();
+ makeWindow();startServices();
  app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0){closeApproved=false;makeWindow();syncTray();}else showWindow();});
 }).catch(error=>{startupTrace('startup-error',{message:String(error?.message||error).slice(0,500)});dialog.showErrorBox('Nocturne Notes',String(error));app.quit();});
+app.on('will-quit',()=>{globalShortcut.unregisterAll();clearInterval(serviceTimer);clearInterval(lockIdleTimer);});
 app.on('before-quit',event=>{
  if(win&&!win.isDestroyed()&&!closeApproved){event.preventDefault();requestQuit();}
 });

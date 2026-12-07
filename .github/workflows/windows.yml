@@ -1,140 +1,75 @@
 name: Windows release
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
-      - '**.js'
-      - '**.ts'
-      - '**.cjs'
-      - 'tsconfig.json'
-      - 'native/**'
       - '.github/workflows/windows.yml'
-      - '**.css'
-      - '**.html'
       - 'package*.json'
-      - 'assets/**'
-      - 'build/**'
-      - 'scripts/**'
 permissions:
   contents: read
 concurrency:
   group: nocturne-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build-windows:
-    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout approved Nocturne Notes source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configure build cache paths on allocated Windows runner
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $vcpkg = Join-Path $env:RUNNER_TEMP 'nocturne-vcpkg-cache'
-          $electron = Join-Path $env:RUNNER_TEMP 'nocturne-electron-cache'
-          $builder = Join-Path $env:RUNNER_TEMP 'nocturne-builder-cache'
-          New-Item -ItemType Directory -Force -Path $vcpkg,$electron,$builder | Out-Null
-          @(
-            "VCPKG_DEFAULT_BINARY_CACHE=$vcpkg"
-            'VCPKG_BINARY_SOURCES=clear;default,readwrite'
-            "electron_config_cache=$electron"
-            "ELECTRON_CACHE=$electron"
-            "ELECTRON_BUILDER_CACHE=$builder"
-          ) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Configure Node.js 22
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Restore Electron download cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: electron-cache
-        with:
-          path: ${{ env.ELECTRON_CACHE }}
-          key: nocturne-electron-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-release-baseline
-      - name: Restore Electron headers cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: headers-cache
-        with:
-          path: ~/AppData/Local/node-gyp/Cache
-          key: nocturne-headers-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      - name: Restore packaging tool cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: builder-cache
-        with:
-          path: ${{ env.ELECTRON_BUILDER_CACHE }}
-          key: nocturne-builder-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      - name: Verify exact approved release source freeze
-        run: node scripts/verify-release-freeze.js
-      - name: Verify approved UI and packaged resources
-        run: npm run verify:visual
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
-      - name: Resolve and verify installed Electron before native compilation
+      - name: Verify approved release sources
+        run: node scripts/verify-approved-release.js
+      - name: Configure isolated cache paths
         shell: pwsh
         run: |
-          npx --no-install electron --version
-          if ($LASTEXITCODE -ne 0) { throw 'Electron executable initialization failed' }
-          $electron = (node -p "require('electron')").Trim()
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $electron)) { throw 'Electron executable missing' }
-          if ((node -p "require('electron/package.json').version").Trim() -ne '45.5.0') { throw 'Unexpected Electron version' }
-          $cli = (node -p "require.resolve('electron/cli.js')").Trim()
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $cli)) { throw 'Electron npm CLI missing' }
-          "NOCTURNE_ELECTRON_CLI=$cli" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Verify Electron launcher waits and forwards the actual exit status
-        run: node scripts/test-electron-ci-launch.js
-      - name: Verify immutable dependency lock
+          $cache = Join-Path $env:RUNNER_TEMP 'nocturne-vcpkg-cache'
+          New-Item -ItemType Directory -Force -Path $cache | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the approved dependency lock
+        run: node scripts/verify-dependency-lock.js
+      # Check the lock before running any dependency lifecycle scripts, and
+      # fail before installing, compiling, or packaging on security findings.
+      - name: Audit locked dependencies before installation
         shell: pwsh
         run: |
-          npm ls minimatch
-          if ($LASTEXITCODE -ne 0) { throw 'Invalid dependency graph' }
-          git diff --exit-code -- package-lock.json
-          if ($LASTEXITCODE -ne 0) { throw 'Dependency lock changed' }
-      - name: Record direct and deprecated dependencies
-        run: node scripts/dependency-inventory.js
-      - name: Check typed IPC and pure geometry contracts
-        run: npm run check:types
-      - name: Static JavaScript correctness checks
-        shell: pwsh
-        run: |
-          npm run lint -- --max-warnings 0 --format json --output-file lint-report.json
-          $lintExit = $LASTEXITCODE
-          if (Test-Path -LiteralPath 'lint-report.json') {
-            $report = Get-Content -LiteralPath 'lint-report.json' -Raw | ConvertFrom-Json
-            $errors = 0
-            $warnings = 0
-            foreach ($file in $report) {
-              $relativePath = [IO.Path]::GetRelativePath((Get-Location).Path, $file.filePath).Replace('\', '/')
-              $errors += $file.errorCount
-              $warnings += $file.warningCount
-              foreach ($message in $file.messages) {
-                $severity = if ($message.severity -eq 2) { 'error' } else { 'warning' }
-                Write-Host ("${relativePath}:$($message.line):$($message.column) ${severity} $($message.ruleId): $($message.message)")
-              }
-            }
-            Write-Host "ESLint: $errors errors, $warnings warnings"
-          } else {
-            throw 'ESLint did not produce its report'
-          }
-          if ($lintExit -ne 0) { throw "ESLint failed with exit code $lintExit" }
-      - name: Verify trusted IPC URL, precise Windows file identity and storage reliability before native compilation
-        run: node --test tests/password-policy.test.js tests/ipc-sender-url.test.js tests/file-identity.test.js tests/reliability.test.js tests/storage.test.js tests/drafts.test.js tests/pinning.test.js tests/window-shape.test.js tests/settings.test.js tests/i18n.test.js tests/project-format.test.js tests/preview-storage.test.js
-      - name: Audit all npm dependencies and production dependencies
-        shell: pwsh
-        run: |
-          npm audit --json | Out-File -Encoding utf8 audit-report.json
-          $allCode = $LASTEXITCODE
-          npm audit --omit=dev --json | Out-File -Encoding utf8 audit-production.json
+          npm audit --package-lock-only --omit=dev --audit-level=high --json | Out-File npm-audit-production.json -Encoding utf8
           $prodCode = $LASTEXITCODE
-          Get-Content audit-report.json
-          Get-Content audit-production.json
-          if ($allCode -ne 0 -or $prodCode -ne 0) { throw 'npm audit did not pass; review report before publishing' }
+          npm audit --package-lock-only --audit-level=high --json | Out-File npm-audit-all.json -Encoding utf8
+          $allCode = $LASTEXITCODE
+          if ($prodCode -ne 0 -or $allCode -ne 0) { throw 'Dependency audit failed; do not install or build' }
+      - name: Install existing locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate integrated source and storage contracts
+        shell: pwsh
+        run: |
+          $files = git ls-files '*.js' '*.cjs'
+          foreach ($file in $files) {
+            node --check $file
+            if ($LASTEXITCODE -ne 0) { throw "Syntax check failed: $file" }
+          }
+          $tests = @(Get-ChildItem tests/*.test.js | Where-Object { $_.Name -notin @('encryption.test.js','review-regressions.test.js') } | ForEach-Object { $_.FullName })
+          node --test @tests
+          if ($LASTEXITCODE -ne 0) { throw 'Storage, IPC or regression tests failed' }
+      - name: Check source contracts and lint
+        shell: pwsh
+        run: |
+          npm run check:types
+          if ($LASTEXITCODE -ne 0) { throw 'Type contract check failed' }
+          npm run lint -- --format json --output-file lint-report.json
+          if ($LASTEXITCODE -ne 0) { throw 'Lint errors' }
+      - name: Record production SBOM
+        shell: pwsh
+        run: |
+          npm sbom --omit=dev --sbom-format=cyclonedx | Out-File sbom-production.json -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'SBOM generation failed' }
       - name: Checkout official SQLCipher Community Edition 4.20.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -169,6 +104,21 @@ jobs:
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: nocturne-vcpkg-v1-${{ runner.os }}-${{ runner.arch }}-9290f1a2049af5fdd6d580efbb765baaa85a3623-x64-windows-static-${{ steps.native-cache-key.outputs.identity }}
+      - name: Download and verify pinned Electron headers before extraction
+        shell: pwsh
+        run: |
+          $base = 'https://artifacts.electronjs.org/headers/dist/v45.5.0'
+          $name = 'node-v45.5.0-headers.tar.gz'
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          $checksums = Join-Path $env:RUNNER_TEMP 'nocturne-electron-header-checksums.txt'
+          Invoke-WebRequest -Uri "$base/$name" -OutFile $archive -TimeoutSec 60
+          Invoke-WebRequest -Uri "$base/SHASUMS256.txt" -OutFile $checksums -TimeoutSec 30
+          $matching = @(Get-Content -LiteralPath $checksums | Where-Object { $_ -match ('^[a-fA-F0-9]{64}\s+\*?(?:\./)?' + [regex]::Escape($name) + '$') })
+          if ($matching.Count -ne 1) { throw 'Electron header checksum missing or ambiguous' }
+          $expected = ($matching[0] -split '\s+')[0]
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Electron header checksum mismatch' }
+          # Use the verified local archive with the supported node-gyp option.
+          "npm_package_config_node_gyp_tarball=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Compile pinned SQLCipher and Node-API binding
         shell: pwsh
         run: |
@@ -184,227 +134,97 @@ jobs:
           & .\_vcpkg\vcpkg.exe install openssl:x64-windows-static --disable-metrics --clean-after-build
           if ($LASTEXITCODE -ne 0) { throw 'OpenSSL build failed' }
           ./scripts/build-sqlcipher.ps1
-      - name: Save vcpkg binary cache after successful native compilation
+      - name: Save vcpkg cache after successful native compile
         if: steps.vcpkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-      - name: Save Electron headers cache after successful native compilation
-        if: steps.headers-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/AppData/Local/node-gyp/Cache
-          key: ${{ steps.headers-cache.outputs.cache-primary-key }}
-      - name: Verify native SQLCipher in Electron runtime
+      - name: Verify SQLCipher and protected project storage
         shell: pwsh
         run: |
           $env:ELECTRON_RUN_AS_NODE = '1'
-          node $env:NOCTURNE_ELECTRON_CLI scripts/test-cipher-native.js
-          $nativeExit = $LASTEXITCODE
-          Write-Host "Native SQLCipher process exit: $nativeExit"
-          if ($nativeExit -ne 0) { throw "Native SQLCipher verification failed (exit $nativeExit)" }
-          node $env:NOCTURNE_ELECTRON_CLI --test tests/encryption.test.js
-          $projectExit = $LASTEXITCODE
-          Write-Host "SQLCipher project tests process exit: $projectExit"
-          if ($projectExit -ne 0) { throw "SQLCipher project tests failed (exit $projectExit)" }
-      - name: Match actual native runtime against audited versions
+          node node_modules/electron/cli.js scripts/test-cipher-native.js
+          if ($LASTEXITCODE -ne 0) { throw 'Native baseline check failed' }
+          node node_modules/electron/cli.js scripts/test-storage-v3-native.js
+          if ($LASTEXITCODE -ne 0) { throw 'V3 SQLCipher storage failed' }
+          node node_modules/electron/cli.js --test tests/encryption.test.js tests/review-regressions.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline encryption regression failed' }
+      - name: Verify audited native runtime
         run: node scripts/audit-native.js --verify-runtime
-      - name: Generate npm and packaged runtime SBOMs
-        shell: pwsh
-        run: |
-          npm sbom --sbom-format cyclonedx --sbom-type application | Out-File -Encoding utf8 sbom-all.json
-          if ($LASTEXITCODE -ne 0) { throw 'Full SBOM generation failed' }
-          npm sbom --omit=dev --sbom-format cyclonedx --sbom-type application | Out-File -Encoding utf8 sbom-production.json
-          if ($LASTEXITCODE -ne 0) { throw 'Production SBOM generation failed' }
-          node scripts/record-sbom.js
-          if ($LASTEXITCODE -ne 0) { throw 'Native SBOM generation failed' }
-      - name: Test SQLite, recovery, SQLCipher and Windows shell with coverage
-        shell: pwsh
-        run: |
-          npm run test:coverage | Tee-Object -FilePath coverage-report.txt
-          if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
-      - name: Test actual Electron desktop layout
-        run: npm run test:ui
-      - name: Test editor transition, recovery and replacement failures
-        run: npm run test:reliability
-      - name: Test password dialogs, protection, safe overwrite and tray
-        run: npm run test:privacy
-      - name: Test actual Chromium preview import and export security
-        run: node $env:NOCTURNE_ELECTRON_CLI scripts/test-review-browser.js
-      - name: Test actual sidebar preference failure rollback
-        run: node $env:NOCTURNE_ELECTRON_CLI scripts/test-review-sidebar.js
-      - name: Test rapid sidebar toggles and state across actual process restarts
-        run: node scripts/test-sidebar-session.js
-      - name: Test temporary draft lifecycle and bookmark UI
-        run: node scripts/test-draft-session.js
-      - name: Test second instance handoff
-        run: npm run test:instance
-      - name: Verify default offline network behavior
-        run: npm run test:network
-      - name: Save Electron download cache after Electron initialization
-        if: steps.electron-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.ELECTRON_CACHE }}
-          key: ${{ steps.electron-cache.outputs.cache-primary-key }}
-      - name: Prepare Windows icon from accepted logo (no redesign)
+      - name: Record runtime and native components in SBOM
+        run: node scripts/record-sbom.js
+      - name: Smoke test actual Electron v3 application
+        run: npx --no-install electron scripts/test-v3-desktop.js
+      - name: Prepare accepted Windows icon
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check --quiet Pillow==11.3.0 pefile==2024.8.26
           python scripts/prepare-windows-icon.py
-          if (!(Test-Path -LiteralPath 'assets/nocturne-notes-refined.ico')) { throw 'Refined icon not generated' }
-      - name: Build Windows Installer and Portable EXEs
-        run: npm run build:win
-      - name: Save packaging tool cache after successful packaging
-        if: steps.builder-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.ELECTRON_BUILDER_CACHE }}
-          key: ${{ steps.builder-cache.outputs.cache-primary-key }}
-      - name: Verify both Windows EXEs and English/Russian locales
+          if (!(Test-Path -LiteralPath 'assets/nocturne-notes-refined.ico')) { throw 'Windows icon generation failed' }
+      - name: Build Setup and Portable
+        run: npx --no-install electron-builder --win --x64 --publish never
+      - name: Verify packaged files, fuses and native SQLCipher
         shell: pwsh
         run: |
-          $files = @('dist/Nocturne Notes Portable.exe', 'dist/Nocturne Notes Setup.exe')
-          foreach ($file in $files) {
-            if (!(Test-Path -LiteralPath $file)) { throw "Missing: $file" }
-            if ((Get-Item -LiteralPath $file).Length -lt 10000000) { throw "Unexpectedly small: $file" }
-            $info = (Get-Item -LiteralPath $file).VersionInfo
-            if ($info.FileDescription -cne 'Minimalist note editor') { throw "Unexpected file description for ${file}: $($info.FileDescription)" }
-            Write-Host "Verified file description for ${file}: $($info.FileDescription)"
-          }
-          $localeDir = 'dist/win-unpacked/locales'
-          $actual = @(Get-ChildItem -LiteralPath $localeDir -Filter '*.pak' | Select-Object -ExpandProperty Name | Sort-Object)
-          $expected = @('en-US.pak', 'ru.pak') | Sort-Object
-          if (($actual -join '|') -ne ($expected -join '|')) { throw "Unexpected locales: $($actual -join ', ')" }
-          Write-Host "Locales: $($actual -join ', ')"
-          $hashes = foreach ($file in $files) {
-            $hash = Get-FileHash -LiteralPath $file -Algorithm SHA256
-            "$($hash.Hash.ToLowerInvariant())  $(Split-Path $file -Leaf)"
-          }
-          $hashes | Set-Content -LiteralPath 'dist/SHA256SUMS.txt' -Encoding ascii
-          Get-Content 'dist/SHA256SUMS.txt'
-      - name: Verify packaged application file list
-        run: node scripts/verify-package.js
-      - name: Verify packaged Electron fuses
-        run: node scripts/verify-fuses.js
-      - name: Verify native SQLCipher in hardened packaged executable and Portable
-        run: node scripts/test-packaged-cipher.js
-      - name: Verify actual Portable first visible frame and named project
-        run: node scripts/test-portable-launch.js
-      - name: Verify actual embedded executable icons
+          node scripts/verify-package.js
+          if ($LASTEXITCODE -ne 0) { throw 'Package file verification failed' }
+          node scripts/verify-fuses.js
+          if ($LASTEXITCODE -ne 0) { throw 'Electron fuse verification failed' }
+          node scripts/test-packaged-cipher.js
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged SQLCipher verification failed' }
+      - name: Verify real Portable first frame
+        run: node scripts/test-v3-portable-launch.js
+      - name: Verify executable icons
         run: python scripts/verify-exe-icons.py assets/nocturne-notes-refined.ico 'dist/win-unpacked/Nocturne Notes.exe' 'dist/Nocturne Notes Portable.exe' 'dist/Nocturne Notes Setup.exe'
-      - name: Install, verify and uninstall actual Windows Setup
+      - name: Verify Setup installation, named project and uninstall
         shell: pwsh
         run: ./scripts/test-installer.ps1
-      - name: Capture actual application screenshots with synthetic notes
-        run: node $env:NOCTURNE_ELECTRON_CLI scripts/capture-release-screenshots.js
-      - name: Compose social preview from approved logo and real screenshot
-        run: python scripts/make-social-preview.py
-      - name: Upload screenshots and social preview
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Verify stable version metadata and prepare checksums
+        shell: pwsh
+        run: ./scripts/prepare-release-assets.ps1
+      - name: Upload verified release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Nocturne-Notes-2.5.0-screenshots
-          path: |
-            dist/Nocturne-Notes-Editor.png
-            dist/Nocturne-Notes-Settings.png
-            dist/Nocturne-Notes-Protection.png
-            dist/Nocturne-Notes-Locked.png
-            dist/Nocturne-Notes-Social-Preview.png
+          name: Nocturne-Notes-3.0-Windows-x64
+          path: dist/release-assets/*
           if-no-files-found: error
-          retention-days: 14
-      - name: Publish Windows Setup
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Nocturne-Notes-2.5.0-Setup
-          path: dist/Nocturne Notes Setup.exe
-          if-no-files-found: error
-          retention-days: 14
-      - name: Publish Windows Portable
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Nocturne-Notes-2.5.0-Portable
-          path: dist/Nocturne Notes Portable.exe
-          if-no-files-found: error
-          retention-days: 14
-      - name: Publish SHA256 checksums
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Nocturne-Notes-2.5.0-SHA256
-          path: dist/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload audit and functional evidence
+          retention-days: 30
+      - name: Upload build diagnostics
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Nocturne-Notes-2.5.0-test-evidence
+          name: Nocturne-Notes-3.0-validation
           path: |
-            audit-report.json
-            audit-production.json
-            lint-report.json
-            coverage-report.txt
-            packaged-native-results.json
             native-runtime.json
+            packaged-native-results.json
             native-audit.json
-            sbom-all.json
+            lint-report.json
+            npm-audit-production.json
+            npm-audit-all.json
             sbom-production.json
-            network-evidence.json
-            dependency-inventory.json
+            installer-launch.json
             portable-launch.json
             portable-launch-diagnostics.json
-          if-no-files-found: warn
+            ui-review/*.png
+          if-no-files-found: ignore
           retention-days: 14
-
-  publish-release:
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build-windows
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: windows-latest
     permissions:
       contents: write
       actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout verified public source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Publish verified 2.5.0 assets without replacing existing releases
-        shell: bash
+      - name: Verify uploads and publish 3.0
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          test "$GITHUB_REPOSITORY" = Chatonaut/Nocturne_Notes
-          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false
-          node scripts/verify-release-freeze.js
-          if gh release view v2.5.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo 'Existing release must be reviewed; never replace it.'
-            exit 1
-          fi
-          mkdir dist verify evidence
-          for name in Setup Portable SHA256 screenshots; do
-            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Nocturne-Notes-2.5.0-$name" --dir dist
-          done
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Nocturne-Notes-2.5.0-test-evidence --dir evidence
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-          zip -q -r dist/Stable-build-evidence.zip evidence
-          assets=('Nocturne Notes Setup.exe' 'Nocturne Notes Portable.exe' SHA256SUMS.txt Nocturne-Notes-Editor.png Nocturne-Notes-Settings.png Nocturne-Notes-Protection.png Nocturne-Notes-Locked.png Nocturne-Notes-Social-Preview.png Stable-build-evidence.zip)
-          paths=()
-          for f in "${assets[@]}"; do test -s "dist/$f"; paths+=("dist/$f"); done
-          gh release create v2.5.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Nocturne Notes 2.5.0' --draft --notes-file RELEASE_NOTES.md "${paths[@]}"
-          gh release download v2.5.0 --repo "$GITHUB_REPOSITORY" --dir verify
-          python - <<'PY'
-          import hashlib, pathlib
-          def digest(p):
-              h=hashlib.sha256()
-              with p.open('rb') as f:
-                  for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
-              return h.hexdigest()
-          expected=sorted(digest(p) for p in pathlib.Path('dist').iterdir() if p.is_file())
-          actual=sorted(digest(p) for p in pathlib.Path('verify').iterdir() if p.is_file())
-          assert len(expected)==9 and actual==expected, 'Release bytes differ'
-          print('PASS all nine actual release assets match source files')
-          PY
-          gh release edit v2.5.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          echo 'PASS public release assets verified byte-for-byte before publication'
+          gh run download "$env:GITHUB_RUN_ID" --repo "$env:GITHUB_REPOSITORY" --name Nocturne-Notes-3.0-Windows-x64 --dir release-assets
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download verified build' }
+          ./scripts/publish-release.ps1

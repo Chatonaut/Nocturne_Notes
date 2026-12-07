@@ -30,3 +30,32 @@ test('direct application-owned Russian strings are bilingual and use е instead 
  }
  for(const key of Object.keys(EN))assert.ok(!/[Ёё]/.test(key),'Inconsistent Russian spelling: '+key);
 });
+
+test('dynamic menus, compact search scopes and settings stay localized after runtime language changes',()=>{
+ const renderer=fs.readFileSync(path.join(__dirname,'../renderer.js'),'utf8');
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ const pairs=new Map();
+ for(const match of renderer.matchAll(/\bL\('([^']+)','([^']+)'\)/g)){
+  const ru=match[1],en=match[2];assert.ok(ru.trim()&&en.trim(),'Empty L() translation pair');
+  if(pairs.has(ru))assert.equal(pairs.get(ru),en,'Conflicting translation pair for '+ru);else pairs.set(ru,en);
+  assert.ok(!/[\r\n]/.test(ru),'Unexpected line break in Russian label: '+ru);
+ }
+ assert.ok(renderer.includes("document.querySelectorAll('[data-i18n-ru][data-i18n-en]')"));
+ assert.ok(renderer.includes("document.querySelectorAll('[data-i18n-title-ru][data-i18n-title-en]')"));
+ assert.ok(renderer.includes("item.dataset.i18nRu=ru;item.dataset.i18nEn=en"));
+ assert.match(html,/>Проект<\/button>/);
+ assert.match(html,/>Фильтр<\/button>/);
+ assert.match(html,/<span>Экспорт<\/span>/);
+ assert.equal(text('en','Фильтр'),'Filter');
+ assert.equal(text('en','Экспорт'),'Export');
+ assert.equal(text('en','Импорт'),'Import');
+ const editor=renderer.slice(renderer.indexOf('data-v3-tab="editor"'),renderer.indexOf('data-v3-tab="saving"'));
+ assert.ok(editor.indexOf("setting-show-title")>editor.indexOf("setting-spellcheck"),'Note title setting must be last');
+ const saving=renderer.slice(renderer.indexOf('data-v3-tab="saving"'),renderer.indexOf('data-v3-tab="security"'));
+ const delaySlot=saving.indexOf('${delay}'),restoreSlot=saving.indexOf("setting-restore"),backupSlot=saving.indexOf("setting-backup-dir");
+ assert.ok(backupSlot>=0&&delaySlot>backupSlot,'Autosave must follow backup controls');
+ assert.ok(restoreSlot>delaySlot&&!saving.slice(delaySlot,restoreSlot).includes('v3-section-divider'),'Restore must immediately follow autosave without a divider');
+ assert.match(renderer,/const delay=range\('setting-autosave'/);
+ const security=renderer.slice(renderer.indexOf('data-v3-tab="security"'),renderer.indexOf('data-v3-tab="application"'));
+ assert.ok(security.indexOf("setting-lock-screen")<security.indexOf("setting-idle-minutes"),'Win+L must be above the idle slider');
+});

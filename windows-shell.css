@@ -115,10 +115,6 @@ body.is-electron .window.small-note-title .note-title {
   line-height: 30px;
   height: 30px;
 }
-body.is-electron .editor-scroll,
-body.is-electron .window.small-note-title .editor-scroll {
-  padding-top: 19px;
-}
 body.is-electron .editor { font-size: var(--font-size, 17px); }
 body.is-electron .app-name,
 body.is-electron .project-caption { font-size: 15px; }
@@ -141,4 +137,10 @@ body.is-electron[data-corner-mode="native"] .window { border-radius:0 !important
    Retain the original inset rim and rely on the system for external shadow. */
 body.is-electron[data-corner-mode="alpha"] .window {
   box-shadow:inset 0 0 0 1px #ffffff09,inset 0 1px 0 #ffffff1a;
+}
+/* Let Chromium antialias one dark outer stroke without a second inset rim. */
+body.is-electron:not(.light)[data-corner-mode="alpha"] .window {
+  border-color:#39353f;
+  background-clip:padding-box;
+  box-shadow:none;
 }

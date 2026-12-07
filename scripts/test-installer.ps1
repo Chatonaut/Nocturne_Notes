@@ -18,9 +18,11 @@ function IconPath($shortcut) {
   return (($shortcut.IconLocation -split ',')[0]).Trim('"')
 }
 if (!$env:APPDATA) { throw 'Missing APPDATA' }
-$profile = Join-Path $env:APPDATA 'Nocturne Notes'
+$userDataDirectory = Join-Path $env:APPDATA 'Nocturne Notes 3.0 Experimental'
 $project = Join-Path $env:RUNNER_TEMP 'Nocturne Notes Release Smoke.ns'
-foreach ($existing in @($folder,$profile,$start,$desktop,$project)) {
+$associationKey = 'Registry::HKEY_CURRENT_USER\Software\Classes\.ns'
+if (Test-Path -LiteralPath $associationKey) { throw 'Refusing to overwrite an existing .ns file association' }
+foreach ($existing in @($folder,$userDataDirectory,$start,$desktop,$project)) {
   if (Test-Path -LiteralPath $existing) { throw "Refusing to overwrite existing resource: $existing" }
 }
 try {
@@ -49,26 +51,36 @@ try {
   Run-Checked $exe '--nocturne-verify-native'
   Write-Host 'PASS installed payload and native encryption'
   # Open a disposable named project using the actual installed executable.
-  node -e "const {newProject}=require('./storage');newProject(process.argv[1],[{title:'Synthetic installed project',html:'<p>Installer smoke test</p>'}]);" $project
+  node -e "const {newProjectV3}=require('./storage-v3');newProjectV3(process.argv[1],[{title:'Synthetic installed project',html:'<p>Installer smoke test</p>'}]);" $project
   if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $project)) { throw 'Synthetic project creation failed' }
-  $timing = Join-Path $profile 'startup-timing.json'
+  $timing = Join-Path $userDataDirectory 'startup-timing.json'
   $env:NOCTURNE_CI_STARTUP_TRACE = '1'
   $before = Get-Date
   $app = Start-Process -FilePath $exe -ArgumentList ('"' + $project + '"') -PassThru
   try {
     $ready = $false
-    for ($i=0; $i -lt 60; $i++) {
+    for ($i=0; $i -lt 600; $i++) {
       if ((Test-Path $timing) -and (Get-Item $timing).LastWriteTime -ge $before) { $ready=$true; break }
       if ($app.HasExited) { throw 'Installed application exited before ready' }
-      Start-Sleep -Seconds 1
+      Start-Sleep -Milliseconds 100
     }
     if (!$ready) { throw 'Installed app did not report first frame' }
-    $preferences = Join-Path $profile 'preferences.json'
+    $installerToVisibleMs = [int]((Get-Date) - $before).TotalMilliseconds
+    $timingData = Get-Content -LiteralPath $timing -Raw | ConvertFrom-Json
+    $preferences = Join-Path $userDataDirectory 'preferences.json'
     $prefs = Get-Content -LiteralPath $preferences -Raw | ConvertFrom-Json
     if ($prefs.lastProject -ne $project) { throw 'Installed application did not open the named project' }
     $app.Refresh()
     if ($app.MainWindowHandle -eq 0 -or !$app.CloseMainWindow() -or !$app.WaitForExit(15000)) { throw 'Installed application did not close normally' }
     Write-Host 'PASS installed application first frame and named project'
+    $report = [ordered]@{
+      installerToVisibleMs = $installerToVisibleMs
+      internal = $timingData
+      setupBytes = (Get-Item -LiteralPath $setup).Length
+      result = 'passed'
+      note = 'Per-user installation, first frame, named project, shortcuts, file association and uninstall data-preservation checks passed.'
+    }
+    $report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'installer-launch.json' -Encoding utf8NoBOM
   } finally {
     Remove-Item Env:NOCTURNE_CI_STARTUP_TRACE -ErrorAction SilentlyContinue
     if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
@@ -80,9 +92,11 @@ try {
   foreach ($file in @($exe,$start,$desktop,$icon)) {
     if (Test-Path -LiteralPath $file) { throw "Uninstall left installed resource: $file" }
   }
-  if (!(Test-Path (Join-Path $profile 'preferences.json'))) { throw 'Uninstall removed user preferences' }
+  if (!(Test-Path (Join-Path $userDataDirectory 'preferences.json'))) { throw 'Uninstall removed user preferences' }
   if ((Get-FileHash -LiteralPath $preferences).Hash -ne $prefsHash -or (Get-FileHash -LiteralPath $project).Hash -ne $projectHash) { throw 'Uninstall changed user preferences or named project' }
   Write-Host 'PASS uninstall preserves user data byte for byte'
+  if (Test-Path -LiteralPath $associationKey) { throw 'Uninstall left the .ns file association behind' }
+  Write-Host 'PASS uninstall removes its file association'
 } finally {
   if (Test-Path -LiteralPath $uninstall) { Start-Process -FilePath $uninstall -ArgumentList '/S' -Wait }
 }

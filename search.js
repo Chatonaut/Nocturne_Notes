@@ -2,27 +2,53 @@
 // Case-insensitive search and formatting-preserving replacement across project notes.
 // Operates on text nodes only: links, headings, strong/em, colors and HTML attributes stay intact.
 (() => {
- const hits=(haystack,needle)=>{
-  if(!needle)return [];
+ const matchQuery=needle=>{
+  if(!needle)return ()=>[];
   // Match the original string, preserving UTF-16 offsets (e.g. U+0130).
   const literal=String(needle).replace(/[\\^$.*+?()[\]{}|]/g,'\\$&');
-  const pattern=new RegExp(literal,'giu'),text=String(haystack),out=[];
-  let match;while((match=pattern.exec(text))!==null)out.push(match.index);
-  return out;
+  const pattern=new RegExp(literal,'giu');
+  return haystack=>{
+   const text=String(haystack),out=[];
+   pattern.lastIndex=0;
+   let match;while((match=pattern.exec(text))!==null)out.push(match.index);
+   return out;
+  };
  };
+ const hits=(haystack,needle)=>needle?matchQuery(needle)(haystack):[];
  const asRoot=html=>{const holder=document.createElement('div');holder.innerHTML=window.NocturneContent.sanitizeDOM(html);return holder};
  const cache=new Map();let cacheChars=0;
+ const CACHE_CHARS=8_000_000,CACHE_NOTES=4096;
  const invalidate=id=>{const old=cache.get(id);if(old){cacheChars-=old.html.length+old.text.length;cache.delete(id);}};
  const clearCache=()=>{cache.clear();cacheChars=0;};
- function bodyHits(note,q){let old=cache.get(note.id);if(!old||old.html!==note.html){invalidate(note.id);old={html:note.html||'',text:asRoot(note.html).textContent||''};const size=old.html.length+old.text.length;if(size<=8_000_000){while(cache.size&&(cache.size>=256||cacheChars+size>8_000_000))invalidate(cache.keys().next().value);cache.set(note.id,old);cacheChars+=size;}}return hits(old.text,q);}
+ function bodyHits(note,query){
+  const html=note.html||'';
+  let entry=cache.get(note.id);
+  if(!entry||entry.html!==html){
+   invalidate(note.id);
+   entry={html,text:findInElement(asRoot(html),'').text};
+   const size=entry.html.length+entry.text.length;
+   // Project search scans in list order. Keep usable entries when the
+   // budget is full so a scan cannot evict everything before the next one.
+   if(cache.size<CACHE_NOTES&&cacheChars+size<=CACHE_CHARS){cache.set(note.id,entry);cacheChars+=size;}
+  }
+  return (typeof query==='function'?query:matchQuery(query))(entry.text);
+ }
  const countMatches=(note,query)=>{
   if(!query)return 0;
-  return hits(note.title||'',query).length+bodyHits(note,query).length;
+  const matches=matchQuery(query);
+  return matches(note.title||'').length+bodyHits(note,matches).length;
  };
  const findInElement=(element,query)=>{
-  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
-  const nodes=[];let text='',node;
-  while((node=walker.nextNode())){if(!node.textContent)continue;nodes.push({node,start:text.length,end:text.length+node.textContent.length});text+=node.textContent;}
+  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+  const nodes=[];let text='',node,previousBlock=null,breakPending=false;
+  while((node=walker.nextNode())){
+   if(node.nodeType===1){if(node.tagName==='BR')breakPending=true;continue;}
+   if(!node.textContent)continue;
+   const block=node.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,li,td,blockquote,div')||element;
+   if(text&&(breakPending||previousBlock&&block!==previousBlock))text+='\u0000';
+   breakPending=false;previousBlock=block;
+   nodes.push({node,start:text.length,end:text.length+node.textContent.length});text+=node.textContent;
+  }
   return {nodes,positions:hits(text,query),text};
  };
  const locate=(nodes,pos,isEnd)=>{
@@ -113,5 +139,5 @@
    return {offset:pos,range};
   }).filter(Boolean);
  };
- window.nocturneSearch=Object.freeze({hits,countMatches,bodyHits,invalidate,clearCache,findInElement,replaceInNote,replaceAt,rangesFor});
+ window.nocturneSearch=Object.freeze({hits,matchQuery,countMatches,bodyHits,invalidate,clearCache,findInElement,replaceInNote,replaceAt,rangesFor});
 })();

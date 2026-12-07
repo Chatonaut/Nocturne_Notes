@@ -1,4 +1,15 @@
 # Changelog
+
+## 3.0
+
+- Organize projects with folders, pinned notes, tags, filters and sorting. Search and replace in the open note, the whole project or the filtered set.
+- Format notes with the floating toolbar, checklists, tables, text colors and highlighting. Optional title, word and character counts, dark and light themes, and seven editor fonts.
+- Capture a thought in a small separate window. Enable configurable global shortcuts for Quick Capture and the main window in Settings.
+- Import TXT and DOCX files. Export individual notes as TXT, HTML or Markdown. DOCX import preserves supported content and reports skipped elements.
+- Keep local scheduled backups, use optional SQLCipher password protection, and configure idle or Windows lock-screen locking. The update check links to the public stable release.
+
+Nocturne Notes 3.0 uses its own project format. An existing project created in an earlier generation must be opened in that generation. To carry over content, export notes to TXT and import those files into a new project. Plain-text transfer preserves text and loses rich formatting and project metadata. Keep originals and backups.
+
 ## 2.5.0 — 27 November 2026
 - Optional SQLCipher password protection for the full project, including recovery/trash; set, change, remove, lock and unlock. Three-state titlebar lock and Ctrl+Shift+L with immediate privacy mask, retry/cancel on save failure.
 - Managed temporary drafts with Save/Don't save/Cancel, recovery of interrupted active draft independent of restore setting, safe cleanup.
@@ -11,3 +22,4 @@
 ## 2.0.0 — 24 November 2026
 First public stable release: NSIS/Portable, separate Start Menu shortcut icon and stable Portable profile, English/Russian, optional tray, local SQLite notes, rich text, search/replace, recovery, trash, bounded undo, focus and always-on-top.
 
+Historical private development records are not additional public versions. Check actual GitHub Releases for publication state.

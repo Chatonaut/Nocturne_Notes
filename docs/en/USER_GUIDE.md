@@ -1,42 +1,45 @@
-# User guide
+# Nocturne Notes 3.0 user guide
 
 ## Install or run
-Choose one of the two Windows x64 options from [Releases](https://github.com/Chatonaut/Nocturne_Notes/releases). Setup installs per user with a selected directory, shortcuts and .ns association. Portable runs without installation; it still stores preferences and recovery in AppData. Verify SHA-256 using Get-FileHash. The EXEs are not digitally signed; Windows may show a publisher warning. Only download from the official repository and verify the checksum.
 
-## Work with projects
-Start with a blank note; create notes using +, name and format them, drag to reorder. Use Save/Save As to choose your .ns file. A project is one local SQLite or protected SQLCipher file with all notes and trash. Copy the closed .ns file to back up or move it. Right-click a note for supported operations; deleted notes go to the project trash. Permanently deleting from trash cannot be undone by session Undo.
+The release supports Windows 11 x64 with English and Russian interfaces. Setup is a per-user installer. Portable runs without installation and has separate preferences and recovery. Projects are local `.ns` files.
 
-## Editing and settings
-Select text to format; find or replace in one note or all notes. Export the current note as TXT, HTML or MD. In Settings choose font, title/body size, spacing, autosave, indicators, spelling and restore. Application section selects language and optional tray mode. Save applies settings. English default. When tray is on, the cross hides after saving; click the branded tray icon to return or right-click Exit to quit. The Windows tray may place icons in its overflow area.
+The official downloads are [Nocturne.Notes.Setup.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Setup.exe) and [Nocturne.Notes.Portable.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Portable.exe). Verify with the release's SHA256SUMS.txt. Unsigned executables can trigger a Windows publisher warning.
 
-## Shortcuts
+In PowerShell run `Get-FileHash -Algorithm SHA256 'Nocturne.Notes.Setup.exe'` or substitute the Portable filename. Setup registers the project extension and adds shortcuts. Portable keeps data in AppData. Uninstall preserves projects and preferences.
+
+## Projects, folders and notes
+
+Use the logo menu to create or open a project. Use the two sidebar creation buttons for folders and notes. To create a root note, use the sidebar note button. To add a note to a folder, use the folder's context menu. Use the note context menu to assign or create tags, move, pin, duplicate or delete the note. Deleted notes remain in the project's trash until permanently removed. The sidebar tools menu contains filters, sorting and tag management.
+
+Nocturne Notes 3.0 uses its own project format. An existing project created in an earlier generation must be opened in that generation. To carry over content, export notes to TXT and import those files into a new project. Plain-text transfer preserves text and loses rich formatting and project metadata. Keep originals and backups.
+
+## Write, search and import
+
+Select text to reveal formatting, lists, tables, links, text color and highlighting. Use the highlighter palette's None option to clear highlighting. Table controls can add or remove rows and columns, select the whole table or remove it. Search scope is Note, Project or Filter. The project menu imports TXT and DOCX and exports the active note as TXT, HTML or Markdown. The DOCX importer does not reproduce page layout, images or all Word formatting.
+
+## Protect and back up
+
+Set a password from Project protection or the title-bar lock. Passwords must have at least eight Unicode code points. Use the same lock to conceal an open protected project. Keep the password and a verified backup. There is no password reset. SQLCipher protects content in a protected project, including recovery inside that project. Filenames, clipboard contents, plain exports and earlier copies may still be visible. Closing to the tray is separate from locking. Optional idle and Windows lock-screen locking are in Settings. Configure a backup directory before enabling scheduled backups, and open a verified copy if you need to restore one. Work on one project in one process at a time.
+
+## Settings and shortcuts
+
+Settings contains Editor, Saving, Security and Application tabs. The initial setup uses dark theme, English, body 17 px, title 20 px, line spacing 1.1, visible note titles and one-minute autosave. Folder counts, word counts, spellcheck, tray, automatic updates, optional locking, backups and global shortcuts are off initially.
+
 | Keys | Action |
 |---|---|
 | Ctrl+N / Ctrl+Shift+N | New note / project |
-| Ctrl+O | Open project |
+| Ctrl+O | Open a project |
 | Ctrl+S / Ctrl+Shift+S | Save / Save As |
 | Ctrl+F / Ctrl+H | Find / replace |
 | Enter / Shift+Enter in search | Next / previous match |
-| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+B / Ctrl+I / Ctrl+U | Bold / italic / underline |
-| Ctrl+Backslash | Toggle notes sidebar |
-| F2 | Rename active note |
-| F11 / Esc | Focus mode / leave focus |
-| Ctrl+Shift+T | Always on top |
-| Ctrl+Shift+L | Set password / lock / unlock |
+| Ctrl+Backslash | Toggle sidebar |
+| Ctrl+, | Settings |
+| Ctrl+Shift+L | Project protection or lock |
+| F11 / Esc | Enter / leave focus mode |
+| Ctrl+Alt+N | Main window, if enabled in Settings |
+| Ctrl+Alt+Shift+N | Quick Capture, if enabled in Settings |
 
-Uninstall does not delete .ns projects or preferences. Plain projects are not encrypted; use optional project protection for sensitive notes, plus Windows access controls and backups. No account or cloud sync.
-
-## Password protection
-Make a backup before changing protection. In Project protection, choose Set password, enter and confirm a password (at least 8 Unicode code points); protected projects prompt on opening. Lock is explicit; choose Unlock and enter the password. Minimize, tray hide/restore and note switching do not request it again in the same unlocked session. Change password and Remove password require the current password. Change or remove protection from the same menu, using the current password. Keep a backup and the password safely: there is no reset. File names are visible; prior plaintext copies and exported TXT/HTML/MD are not encrypted (export warns). Closing and reopening requires the password; do not assume automatic locking when minimizing or switching focus. Never edit one project concurrently from two editions.
-
-### Temporary projects and pinned notes (2.5)
-Use Save or Save As to choose a permanent location. For a nonempty unnamed project, actual exit or changing projects asks Save / Don't save / Cancel. Don't save permanently discards the draft after the successful transition; Cancel keeps it. Closing to the tray does not discard it. After an interrupted session, the active draft can be recovered even if ordinary restore is disabled. Old managed drafts are cleaned on startup. In the note context menu choose Pin (bookmark) to move the note into the fixed top group and prevent deletion; new pins append to the group, Unpin places the note first in the ordinary group. Ordinary notes reorder freely below the pins. Editing and duplication remain available; copies are not pinned. Pin metadata follows the project, including protected projects. 
-
-Use the top-bar lock or Ctrl+Shift+L to conceal and lock an open protected project, including in focus mode. Pending edits are saved before locking. If writing fails, the document stays concealed; retry or explicitly cancel to return. Press the same lock button or Ctrl+Shift+L again, or use Unlock in the protection menu; all require the password. The locked editor shows only a lock and Project locked. The autosave slider accepts 1–20 minutes in one-minute steps, default 1 minute; crash recovery remains independent.
-
-The titlebar lock button and Ctrl+Shift+L also open Set password for an unprotected project; cancel changes nothing. After successful setup the project remains open; press again to lock. The button looks equally bright in all protection states.
-
-
-### Verify a download
-Use PowerShell `Get-FileHash -Algorithm SHA256 'Nocturne Notes Setup.exe'` (or `Nocturne Notes Portable.exe`) and compare with the matching line in the release's `SHA256SUMS.txt`. Installed preferences are under `%APPDATA%/Nocturne Notes`; Portable has its own `%APPDATA%/Nocturne Notes Portable`. Portable does not automatically register .ns associations or install shortcuts. Close the other edition before opening the same project.
+Global shortcuts can be changed in Settings. The main-window shortcut can hide the window again when tray mode is enabled.
