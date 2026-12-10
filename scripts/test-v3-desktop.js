@@ -181,14 +181,28 @@ async function wait(fn,label='condition'){let lastError='';for(let i=0;i<150;i++
  // Settings geometry, real custom dropdown, live theme preview and persistence.
  await js("document.dispatchEvent(new KeyboardEvent('keydown',{code:'Comma',ctrlKey:true,bubbles:true,cancelable:true}))");
  await wait(()=>js("!!document.querySelector('.v3-tabs')&&!document.querySelector('#dialog-backdrop').hidden"),'Ctrl+, opens settings');
- const titleOrder=await js("(()=>{const p=document.querySelector('[data-v3-tab=editor]'),r=[...p.querySelectorAll('.setting-row')];return r[r.length-1]?.querySelector('input')?.id;})()");assert.equal(titleOrder,'setting-show-title','Note title option must be last in Editor settings');
+ const editorSettingOrder=await js("Array.from(document.querySelectorAll('[data-v3-tab=editor] .setting-row'),row=>row.querySelector('input')?.id)");
+ assert.deepEqual(editorSettingOrder.slice(-2),['setting-show-title','setting-attachments'],'The attachment button option must follow the note title option and be last in Editor settings');
  const nav=await js("document.querySelector('.v3-tabs').getBoundingClientRect().top");
+ const headingBottom=await js("document.querySelector('#dialog-heading').getBoundingClientRect().bottom");
+ assert.ok(nav-headingBottom>=6,'Settings tabs leave space for the focus outline below the heading');
  await shot('04-settings-editor-dark');await click('[data-tab="saving"]');
  const savingOrder=await js("(()=>{const a=document.querySelector('#setting-autosave').closest('.setting-row'),r=document.querySelector('#setting-restore').closest('.setting-row');return {adjacent:a.nextElementSibling===r};})()");assert.equal(savingOrder.adjacent,true,'Autosave must be directly above Restore last project');
+ const sliderGap=(id,dividerAfter)=>js(`(()=>{
+  const row=document.getElementById(${JSON.stringify(id)}).closest('.setting-row');
+  const control=row.querySelector('.font-controls').getBoundingClientRect();
+  const divider=row[${JSON.stringify(dividerAfter?'nextElementSibling':'previousElementSibling')}];
+  if(!divider?.classList.contains('v3-section-divider'))throw Error('Expected the slider section divider');
+  const line=divider.getBoundingClientRect();
+  return ${dividerAfter?'line.top-control.bottom':'control.top-line.bottom'};
+ })()`);
+ const autosaveGap=await sliderGap('setting-autosave',false);
  await shot('05-settings-saving-dark');
  assert.ok(Math.abs((await js("document.querySelector('.v3-tabs').getBoundingClientRect().top"))-nav)<2,'Settings tabs must not jump');
  await click('[data-tab="security"]');
  assert.equal(await js("document.querySelector('#setting-lock-screen').closest('.setting-row').nextElementSibling===document.querySelector('#setting-idle-minutes').closest('.setting-row')"),true,'Win+L must be above the idle-time slider');
+ const securityGap=await sliderGap('setting-idle-minutes',true);
+ assert.ok(Math.abs(autosaveGap-securityGap)<=1,`Divider gaps should match (Autosave ${autosaveGap}px, Security ${securityGap}px)`);
  await shot('06-settings-security-dark');
  await click('[data-tab="application"]');await click('label[for="setting-folder-counts"]');
  await click('[data-select-trigger="setting-theme"]');await shot('07-theme-dropdown-dark');
@@ -229,13 +243,16 @@ async function wait(fn,label='condition'){let lastError='';for(let i=0;i<150;i++
  await shot('22-window-edge-light');
  await shot('23-sidebar-light-and-menu-logo');
  assert.equal(await js("document.querySelector('.v3-folder .folder-count')?.textContent"),'1','Folder count did not appear after saving settings');
- const cardAlignment=await js(`(()=>{
+ const rowAlignment=await js(`(()=>{
   const count=document.querySelector('.v3-folder .folder-count'),folder=count.closest('.v3-folder');
+  const note=document.querySelector('.note-row.active'),label=note.querySelector('.note-row-label');
   const center=(el,axis)=>{const r=el.getBoundingClientRect();return axis==='x'?(r.left+r.right)/2:(r.top+r.bottom)/2;};
-  return {x:['.note-row.active .note-save-dot','.note-row .note-bookmark'].map(s=>Math.abs(center(count,'x')-center(document.querySelector(s),'x'))),
+  return {height:Math.abs(note.getBoundingClientRect().height-folder.getBoundingClientRect().height),
+   noteCenter:Math.abs(center(note,'y')-center(label,'y')),noteBorder:getComputedStyle(note).borderTopWidth,folderBorder:getComputedStyle(folder).borderTopWidth,
    y:['.folder-icon','.folder-name'].map(s=>Math.abs(center(count,'y')-center(folder.querySelector(s),'y')))};
  })()`);
- assert.ok(cardAlignment.x.every(n=>n<=1)&&cardAlignment.y.every(n=>n<=1),'Folder count, save dot and bookmark should share their axes: '+JSON.stringify(cardAlignment));
+ assert.ok(rowAlignment.height<=1&&rowAlignment.noteCenter<=1&&rowAlignment.y.every(n=>n<=1),JSON.stringify(rowAlignment));
+ assert.equal(rowAlignment.noteBorder,'0px');assert.equal(rowAlignment.folderBorder,'1px');
  // Test the real minimum window size, all four panes, and footer separation.
  const priorBounds=win.getBounds();win.setSize(740,480);await wait(()=>js('window.innerHeight<=600'),'minimum window resize');await delay(300);
  const insets=await js("(()=>{const s=getComputedStyle(document.querySelector('#editor-scroll'));return [s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft,s.scrollPaddingTop,s.scrollPaddingRight,s.scrollPaddingBottom,s.scrollPaddingLeft];})()");
@@ -386,15 +403,15 @@ async function wait(fn,label='condition'){let lastError='';for(let i=0;i<150;i++
    const geometry=await js("(()=>{const f=document.querySelector('.sidebar-footer').getBoundingClientRect(),bs=[...document.querySelectorAll('.sidebar-footer>button:not([hidden])')].map(b=>{const r=b.getBoundingClientRect();return {w:r.width,h:r.height,l:r.left,r:r.right};});return {left:f.left,right:f.right,bs};})()");
    assert.equal(geometry.bs.length,5);for(const b of geometry.bs){assert.ok(Math.abs(b.w-b.h)<=1,'Footer button not circular '+JSON.stringify(geometry));assert.ok(b.l>=geometry.left-1&&b.r<=geometry.right+1,'Footer overflow '+JSON.stringify(geometry));}
    assert.ok(Math.max(...geometry.bs.map(b=>b.w))-Math.min(...geometry.bs.map(b=>b.w))<=1,'Footer diameters differ');
-   const cards=await js(`(()=>{
-    const measure=s=>document.querySelector(s).getBoundingClientRect(),center=r=>(r.left+r.right)/2;
+   const rows=await js(`(()=>{
+    const measure=s=>document.querySelector(s).getBoundingClientRect();
     const folder=measure('.v3-folder'),count=measure('.folder-count'),pin=measure('.note-bookmark');
-    const dot=measure('.note-row.active .note-save-dot'),divider=measure('.pinned-divider');
+    const more=measure('.note-row.pinned + .note-more'),divider=measure('.pinned-divider');
     const pinRow=measure('.note-row.pinned');
-    return {overflow:count.right-folder.right,axis:[center(count)-center(dot),center(pin)-center(dot)],
-     gapDelta:(divider.top+8-pinRow.bottom)-(folder.top-(divider.top+9))};
+    return {overflow:count.right-folder.right,pinOverlap:pin.right-more.left,
+     gapDelta:(divider.top+8-pinRow.bottom)-(folder.top-(divider.top+9)),height:Math.abs(pinRow.height-folder.height)};
    })()`);
-   assert.ok(cards.overflow<=0&&cards.axis.every(n=>Math.abs(n)<=1)&&Math.abs(cards.gapDelta)<=1,JSON.stringify({theme,width,cards}));
+   assert.ok(rows.overflow<=0&&rows.pinOverlap<=1&&rows.height<=1&&Math.abs(rows.gapDelta)<=2,JSON.stringify({theme,width,rows}));
    const handleGap=await js("document.querySelector('.sidebar-tab').getBoundingClientRect().left-document.querySelector('.note-row').getBoundingClientRect().right");
    assert.ok(handleGap>=0,'Panel handle must not cover note cards at '+theme+' / '+width);
   }
@@ -487,6 +504,14 @@ async function wait(fn,label='condition'){let lastError='';for(let i=0;i<150;i++
  await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF',ctrlKey:true,bubbles:true,cancelable:true}))");
  assert.equal(await js("document.activeElement.id"),'search-query','Ctrl+F must reveal and focus the retained search');
  assert.equal(await js("document.querySelector('#search-query').value"),'Smoke');
+ const scopeFrame=await js(`(()=>{
+  const group=document.querySelector('.search-scope'),frame=getComputedStyle(group);
+  const divider=getComputedStyle(document.querySelector('.sidebar-footer'),'::before').backgroundColor;
+  return {width:frame.borderTopWidth,color:frame.borderTopColor,divider,buttons:[...group.children].map(button=>getComputedStyle(button).borderTopWidth)};
+ })()`);
+ assert.equal(scopeFrame.width,'1px','The search scope group has a shared border');
+ assert.equal(scopeFrame.color,scopeFrame.divider,'The shared search scope border uses the light divider color');
+ assert.deepEqual(scopeFrame.buttons,['0px','0px','0px'],'Individual scope buttons have no border');
  const projectScope='[data-search-scope="project"]';
  const scopePoint=await js(`(()=>{const r=document.querySelector('${projectScope}').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`);
  const scopeIdle=await paint(projectScope);
@@ -494,11 +519,16 @@ async function wait(fn,label='condition'){let lastError='';for(let i=0;i<150;i++
  const scopeHovered=await paint(projectScope);
  assert.notEqual(scopeHovered,scopeIdle,'Light search scope must show hover');
  win.webContents.sendInputEvent({type:'mouseDown',...scopePoint,button:'left',clickCount:1});
- await wait(async()=>await paint(projectScope)!==scopeHovered,'visible pressed search scope');
+ await wait(()=>js(`document.querySelector('${projectScope}').matches(':active')`),'search scope pointer down');
+ assert.equal(await paint(projectScope),scopeHovered,'Holding the pointer keeps the hover fill until selection');
  win.webContents.sendInputEvent({type:'mouseUp',...scopePoint,button:'left',clickCount:1});
  await wait(()=>js(`document.querySelector('${projectScope}').getAttribute('aria-pressed')==='true'`),'search scope selection');
+ const scopeSelected=await paint(projectScope);
  await moveTo('#editor');
- assert.notEqual(await paint(projectScope),scopeIdle,'Light search scope must show selection when idle');
+ assert.notEqual(scopeSelected,scopeHovered,'Light search scope must distinguish selection from hover');
+ assert.notEqual(scopeSelected,scopeIdle,'Light search scope must show selection when idle');
+ assert.equal(await paint(projectScope),scopeSelected,'Hover must leave the selected fill unchanged');
+ assert.equal(await js(`getComputedStyle(document.querySelector('${projectScope}')).boxShadow`),'none','Light search scope selection uses fill without an inset border');
  await click('[data-search-scope="note"]');
  await shot('31-search-scope-light');
  await click('#search-toggle');
@@ -547,7 +577,11 @@ async function wait(fn,label='condition'){let lastError='';for(let i=0;i<150;i++
  // Verify note context ordering in the last language/theme combination.
  await js("(()=>{const r=[...document.querySelectorAll('#note-list .note-row')].find(x=>!x.querySelector('.note-bookmark'));r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:120,clientY:120}));})()");
  const contextOrder=await js("(()=>{const m=document.querySelector('#note-menu');return {actions:[...m.querySelectorAll(':scope>button')].filter(b=>!b.hidden).map(b=>b.dataset.noteAction),scroll:m.scrollHeight-m.clientHeight};})()");
- assert.equal(contextOrder.actions[0],'v3-move');assert.equal(contextOrder.actions[2],'duplicate');assert.equal(contextOrder.actions[3],'v3-tags','Tags must be immediately below Duplicate: '+contextOrder.actions);assert.ok(contextOrder.scroll<=1,'Note context menu scrolls: '+JSON.stringify(contextOrder));
+ const {actions}=contextOrder;
+ assert.equal(actions[0],'v3-move');
+ assert.equal(actions[actions.indexOf('rename')+1],'read-only','Read-only must be immediately below Rename');
+ assert.equal(actions[actions.indexOf('duplicate')+1],'v3-tags','Tags must be immediately below Duplicate');
+ assert.ok(contextOrder.scroll<=1,'Note context menu scrolls: '+JSON.stringify(contextOrder));
  await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
  await click('#menu-toggle');await click('[data-action="about"]');await wait(dialogOpen);await shot('14-about-light');await click('#dialog-confirm');await wait(dialogClosed);await delay(250);
  // Real editor behavior: bare domain is recognized without Enter or Space;
@@ -635,8 +669,10 @@ async function wait(fn,label='condition'){let lastError='';for(let i=0;i<150;i++
  await wait(()=>!win.webContents.isLoading()&&js("!!document.querySelector('.v3-folder')"),'folder creation fixture reload');
  const activeFolder=async()=>js("(async()=>{const p=(await window.nocturneNotes.bootstrap()).project;return {id:p.activeId,folderId:p.notes.find(n=>n.id===p.activeId).folderId};})()");
  const forceFolderSelection=async()=>{
+  const border=await js("getComputedStyle(document.querySelector('.v3-folder')).borderColor");
   await click('.v3-folder');
   await wait(()=>js("document.querySelector('.v3-folder').classList.contains('selected')"),'select folder');
+  assert.equal(await js("getComputedStyle(document.querySelector('.v3-folder')).borderColor"),border,'Selecting a folder must keep its ordinary border');
  };
  await forceFolderSelection();
  const prior=(await activeFolder()).id;

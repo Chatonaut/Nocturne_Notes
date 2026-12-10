@@ -1,7 +1,8 @@
 {
   "name": "nocturne-notes",
   "productName": "Nocturne Notes",
-  "version": "3.0.0",
+  "version": "3.1.0",
+  "shortVersionWindows": "3.1.0",
   "description": "Minimalist note editor",
   "main": "main.js",
   "author": "Nocturne Notes",
@@ -9,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.js",
-    "build:win": "electron-builder --win --x64 --publish never",
+    "build:win": "node scripts/build-windows.js",
     "verify:visual": "node scripts/verify-ui-lock.js",
     "test:ui": "electron scripts/test-v3-desktop.js",
     "bench:compare": "node scripts/compare-performance.js",
@@ -32,7 +33,8 @@
     "typescript": "5.9.3"
   },
   "build": {
-    "appId": "com.nocturnenotes.experimental",
+    "appId": "com.nocturnenotes",
+    "buildVersion": "3.1.0",
     "productName": "Nocturne Notes",
     "asar": true,
     "files": [
@@ -53,6 +55,9 @@
       "preload.js",
       "project-files.js",
       "storage-v3.js",
+      "attachments.js",
+      "attachment-files.js",
+      "project-maintenance.js",
       "package.json",
       "undo-buffer.js",
       "features.css",

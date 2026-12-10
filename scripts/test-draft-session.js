@@ -2,7 +2,7 @@
 // Use an isolated profile, a separate Electron process per phase, and no real projects.
 const {spawn}=require('node:child_process'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const electron=require('electron'),child=path.join(__dirname,'test-draft-session-child.js');
-const {newProject}=require('../storage');
+const {newProject}=require('../reference/legacy-storage');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-draft-lifecycle-'));
 const dir=path.join(profile,'drafts'),old=path.join(dir,'draft-'+crypto.randomUUID()+'.ns');
 const prefs=()=>JSON.parse(fs.readFileSync(path.join(profile,'preferences.json'),'utf8'));

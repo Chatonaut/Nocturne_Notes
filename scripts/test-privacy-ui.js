@@ -3,7 +3,7 @@ const {app,BrowserWindow,dialog}=require('electron'),assert=require('node:assert
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-privacy-ui-'));app.setPath('userData',profile);
 // Seed an explicitly saved project, because discarded internal drafts now disappear.
 // Enable tray in this isolated test only; the application default stays false.
-const {ProjectStore,newProject,encryptedFile}=require('../storage'),{RecoveryStore}=require('../recovery'),crypto=require('node:crypto');
+const {ProjectStore,newProject,encryptedFile}=require('../reference/legacy-storage'),{RecoveryStore}=require('../recovery'),crypto=require('node:crypto');
 const projects=path.join(profile,'projects'),alias=path.join(profile,'alias');fs.mkdirSync(projects);fs.symlinkSync(projects,alias,process.platform==='win32'?'junction':'dir');
 const savedSource=path.join(projects,'privacy-source.ns'),aliasSource=path.join(alias,'privacy-source.ns');
 newProject(savedSource);const seed=new ProjectStore(savedSource),initialNote=seed.snapshot().notes[0];seed.close();

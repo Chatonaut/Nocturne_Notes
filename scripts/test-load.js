@@ -2,6 +2,7 @@
 const {app,BrowserWindow}=require('electron'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-load-'));app.setPath('userData',profile);
+const heavy=process.argv.includes('--heavy');
 require('../main');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function run(){
@@ -9,7 +10,7 @@ async function run(){
  for(let i=0;i<200;i++){win=BrowserWindow.getAllWindows()[0];if(win?.isVisible())break;await delay(100);}
  assert.ok(win?.isVisible(),'ready');
  const results=[];
- for(const length of [10000,100000,500000,1000000]){
+ for(const length of heavy?[10000,100000,500000,1000000]:[10000,30000]){
   const row=await win.webContents.executeJavaScript('('+function(n){
    const html='<p>'+('abc def ghi '.repeat(Math.ceil(n/12))).slice(0,n)+' marker</p>';
    const note={id:'load-'+n,title:'Benchmark',html};
@@ -21,14 +22,15 @@ async function run(){
   }.toString()+')('+length+')');
   assert.ok(row.ok);results.push(row);console.log('LOAD '+JSON.stringify(row));
  }
- const dense=await win.webContents.executeJavaScript('('+function(){
-  const root=document.createElement('div');root.textContent='a'.repeat(1_000_000);
+ const matchCount=heavy?1_000_000:2500,replacementCount=heavy?100000:1000;
+ const dense=await win.webContents.executeJavaScript('('+function(count,replaceCount){
+  const root=document.createElement('div');root.textContent='a'.repeat(count);
   const api=window.nocturneSearch,t=performance.now(),positions=api.hits(root.textContent,'a'),searchMs=performance.now()-t;
-  const h=performance.now(),ranges=api.rangesFor(root,'a',999999),highlightMs=performance.now()-h;
-  const r=performance.now(),replaced=api.replaceInNote({id:'dense',title:'dense',html:'<p>'+('a'.repeat(100000))+'</p>'},'a','b',true),replaceMs=performance.now()-r;
-  return {matches:positions.length,highlights:ranges.length,last:ranges.some(x=>x.offset===999999),replacementCount:replaced.count,replacementCorrect:replaced.html==='<p>'+('b'.repeat(100000))+'</p>',searchMs,highlightMs,replaceMs};
- }.toString()+')()');
- assert.equal(dense.matches,1000000);assert.equal(dense.highlights,2001);assert.equal(dense.last,true);assert.equal(dense.replacementCount,100000);assert.equal(dense.replacementCorrect,true);
+  const h=performance.now(),ranges=api.rangesFor(root,'a',count-1),highlightMs=performance.now()-h;
+  const r=performance.now(),replaced=api.replaceInNote({id:'dense',title:'dense',html:'<p>'+('a'.repeat(replaceCount))+'</p>'},'a','b',true),replaceMs=performance.now()-r;
+  return {matches:positions.length,highlights:ranges.length,last:ranges.some(x=>x.offset===count-1),replacementCount:replaced.count,replacementCorrect:replaced.html==='<p>'+('b'.repeat(replaceCount))+'</p>',searchMs,highlightMs,replaceMs};
+ }.toString()+`)(${matchCount},${replacementCount})`);
+ assert.equal(dense.matches,matchCount);assert.equal(dense.highlights,2001);assert.equal(dense.last,true);assert.equal(dense.replacementCount,replacementCount);assert.equal(dense.replacementCorrect,true);
  results.push({dense});console.log('DENSE '+JSON.stringify(dense));
  // Count actual retained DOM nodes during project-wide searches on many notes.
  // Do not replace the user's profile: this test uses an isolated generated project.

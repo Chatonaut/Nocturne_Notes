@@ -1,7 +1,12 @@
-name: Windows release
-run-name: Release 3.0
+name: Windows release build
+run-name: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release 3.1') || inputs.include_setup == true) && 'Release 3.1' || 'Build Nocturne Notes 3.1.0' }}
 on:
   workflow_dispatch:
+    inputs:
+      include_setup:
+        description: Include Setup in an authorized release build
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
   push:
@@ -10,7 +15,15 @@ on:
       - '.github/workflows/windows.yml'
       - 'package*.json'
       - 'build/installer.nsh'
+      - '*.js'
+      - '*.css'
+      - 'index.html'
+      - 'native/**'
       - 'scripts/audit-native.js'
+      - 'scripts/test-*.js'
+      - 'scripts/benchmark-*.js'
+      - 'scripts/run-windows-benchmarks.ps1'
+      - 'tests/**'
 permissions:
   contents: read
 concurrency:
@@ -20,6 +33,8 @@ jobs:
   build-windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      NOCTURNE_BUILD_SETUP: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release 3.1') || inputs.include_setup == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -58,7 +73,9 @@ jobs:
             node --check $file
             if ($LASTEXITCODE -ne 0) { throw "Syntax check failed: $file" }
           }
-          $tests = @(Get-ChildItem tests/*.test.js | Where-Object { $_.Name -notin @('encryption.test.js','review-regressions.test.js') } | ForEach-Object { $_.FullName })
+          # These suites use the native module and run after it is compiled.
+          $nativeTests = @('attachments.test.js','encryption.test.js','review-regressions.test.js')
+          $tests = @(Get-ChildItem tests/*.test.js | Where-Object { $_.Name -notin $nativeTests } | ForEach-Object { $_.FullName })
           node --test @tests
           if ($LASTEXITCODE -ne 0) { throw 'Storage, IPC or regression tests failed' }
       - name: Check source contracts and lint
@@ -68,6 +85,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Type contract check failed' }
           npm run lint -- --format json --output-file lint-report.json
           if ($LASTEXITCODE -ne 0) { throw 'Lint errors' }
+          npm run verify:visual
+          if ($LASTEXITCODE -ne 0) { throw 'Visual lock differs from reviewed sources' }
+      - name: Probe project publication on an exFAT test disk
+        if: runner.environment == 'github-hosted'
+        shell: pwsh
+        run: ./scripts/test-exfat.ps1
       - name: Record production SBOM
         shell: pwsh
         run: |
@@ -151,26 +174,62 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native baseline check failed' }
           node node_modules/electron/cli.js scripts/test-storage-v3-native.js
           if ($LASTEXITCODE -ne 0) { throw 'V3 SQLCipher storage failed' }
+          node node_modules/electron/cli.js --test tests/attachments.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Attachment integrity or SQLCipher maintenance failed' }
           node node_modules/electron/cli.js --test tests/encryption.test.js tests/review-regressions.test.js
-          if ($LASTEXITCODE -ne 0) { throw 'Baseline encryption regression failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'V3 encryption or crash regression failed' }
+          $legacy = Join-Path $env:RUNNER_TEMP 'nocturne-v30-source'
+          $archive = Join-Path $env:RUNNER_TEMP 'nocturne-v30-source.tar'
+          New-Item -ItemType Directory -Path $legacy | Out-Null
+          git archive --format=tar --output=$archive v3.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Could not export unchanged 3.0 source' }
+          tar.exe -xf $archive -C $legacy
+          if ($LASTEXITCODE -ne 0) { throw 'Could not unpack unchanged 3.0 source' }
+          $native = Join-Path $legacy 'native/build/Release'
+          New-Item -ItemType Directory -Path $native -Force | Out-Null
+          Copy-Item native/build/Release/nocturne_cipher.node $native
+          $env:NODE_PATH = (Resolve-Path node_modules).Path
+          node node_modules/electron/cli.js scripts/test-v31-compatibility.js $legacy
+          if ($LASTEXITCODE -ne 0) { throw '3.0 project compatibility failed' }
       - name: Verify audited native runtime
         run: node scripts/audit-native.js --verify-runtime
       - name: Record runtime and native components in SBOM
         run: node scripts/record-sbom.js
       - name: Smoke test actual Electron v3 application
         run: npx --no-install electron scripts/test-v3-desktop.js
+      - name: Check single instance and 3.1 editor regressions
+        shell: pwsh
+        run: |
+          node scripts/test-single-instance.js
+          if ($LASTEXITCODE -ne 0) { throw 'Single-instance check failed' }
+          npx --no-install electron scripts/test-v31-desktop.js
+          if ($LASTEXITCODE -ne 0) { throw '3.1 Electron regression check failed' }
+          npx --no-install electron scripts/test-attachments-desktop.js
+          if ($LASTEXITCODE -ne 0) { throw 'Case, attachments or optimization UI check failed' }
+          npm run test:reliability
+          if ($LASTEXITCODE -ne 0) { throw 'Save/transition regression check failed' }
+          npm run test:network
+          if ($LASTEXITCODE -ne 0) { throw 'Network isolation check failed' }
+      - name: Compare graphical performance and attachment workloads
+        shell: pwsh
+        run: ./scripts/run-windows-benchmarks.ps1
       - name: Prepare accepted Windows icon
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check --quiet Pillow==11.3.0 pefile==2024.8.26
           python scripts/prepare-windows-icon.py
           if (!(Test-Path -LiteralPath 'assets/nocturne-notes-refined.ico')) { throw 'Windows icon generation failed' }
-      - name: Build Setup and Portable
-        run: npx --no-install electron-builder --win --x64 --publish never
+      - name: Build Windows binaries
+        shell: pwsh
+        run: |
+          if ($env:NOCTURNE_BUILD_SETUP -eq 'true') { npm run build:win }
+          else { npm run build:win -- --portable-only }
+          if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
       - name: Verify packaged files, fuses and native SQLCipher
         shell: pwsh
         run: |
-          node scripts/verify-package.js
+          if ($env:NOCTURNE_BUILD_SETUP -eq 'true') { node scripts/verify-package.js }
+          else { node scripts/verify-package.js --portable-only }
           if ($LASTEXITCODE -ne 0) { throw 'Package file verification failed' }
           node scripts/verify-fuses.js
           if ($LASTEXITCODE -ne 0) { throw 'Electron fuse verification failed' }
@@ -179,17 +238,23 @@ jobs:
       - name: Verify real Portable first frame
         run: node scripts/test-v3-portable-launch.js
       - name: Verify executable icons
-        run: python scripts/verify-exe-icons.py assets/nocturne-notes-refined.ico 'dist/win-unpacked/Nocturne Notes.exe' 'dist/Nocturne Notes Portable.exe' 'dist/Nocturne Notes Setup.exe'
+        shell: pwsh
+        run: |
+          $executables = @('dist/win-unpacked/Nocturne Notes.exe', 'dist/Nocturne Notes Portable.exe')
+          if ($env:NOCTURNE_BUILD_SETUP -eq 'true') { $executables += 'dist/Nocturne Notes Setup.exe' }
+          python scripts/verify-exe-icons.py assets/nocturne-notes-refined.ico @executables
+          if ($LASTEXITCODE -ne 0) { throw 'Executable icon verification failed' }
       - name: Verify Setup installation, named project and uninstall
+        if: env.NOCTURNE_BUILD_SETUP == 'true'
         shell: pwsh
         run: ./scripts/test-installer.ps1
       - name: Verify stable version metadata and prepare checksums
         shell: pwsh
-        run: ./scripts/prepare-release-assets.ps1
+        run: ./scripts/prepare-release-assets.ps1 -PortableOnly:($env:NOCTURNE_BUILD_SETUP -ne 'true')
       - name: Upload verified release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Nocturne-Notes-3.0-Windows-x64
+          name: ${{ env.NOCTURNE_BUILD_SETUP == 'true' && 'Nocturne-Notes-3.1.0-Windows-x64' || 'Nocturne-Notes-3.1.0-Portable-x64' }}
           path: dist/release-assets/*
           if-no-files-found: error
           retention-days: 30
@@ -197,7 +262,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Nocturne-Notes-3.0-validation
+          name: Nocturne-Notes-3.1.0-validation
           path: |
             native-runtime.json
             packaged-native-results.json
@@ -209,29 +274,8 @@ jobs:
             installer-launch.json
             portable-launch.json
             portable-launch-diagnostics.json
+            windows-benchmark-*.json
+            exfat-test.json
             ui-review/*.png
           if-no-files-found: ignore
           retention-days: 14
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build-windows
-    runs-on: windows-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Verify uploads and publish 3.0
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download "$env:GITHUB_RUN_ID" --repo "$env:GITHUB_REPOSITORY" --name Nocturne-Notes-3.0-Windows-x64 --dir release-assets
-          if ($LASTEXITCODE -ne 0) { throw 'Could not download verified build' }
-          if (Test-Path -LiteralPath 'scripts/refresh-release.ps1') {
-            ./scripts/refresh-release.ps1
-          } else {
-            ./scripts/publish-release.ps1
-          }

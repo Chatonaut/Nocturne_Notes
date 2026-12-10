@@ -13,7 +13,10 @@ try{
  const memorySecurity=String(Object.values(db.prepare('PRAGMA cipher_memory_security').get())[0]);
  assert.match(provider,/openssl/i);assert.match(providerVersion,/3\.6\.5/);assert.match(memorySecurity,/^(1|on)$/i);
  const sqlite=db.prepare('SELECT sqlite_version() AS version').get().version;
- fs.writeFileSync(path.join(__dirname,'../native-runtime.json'),JSON.stringify({cipher:version.cipher_version,provider,providerVersion,memorySecurity,sqlite,electron:process.versions.electron,node:process.versions.node},null,2));
+ const plain=new DatabaseSync(':memory:');
+ let nodeSqlite;
+ try{nodeSqlite=plain.prepare('SELECT sqlite_version() AS version').get().version;}finally{plain.close();}
+ fs.writeFileSync(path.join(__dirname,'../native-runtime.json'),JSON.stringify({cipher:version.cipher_version,provider,providerVersion,memorySecurity,sqlite,nodeSqlite,electron:process.versions.electron,chromium:process.versions.chrome,node:process.versions.node,nodeOpenSSL:process.versions.openssl},null,2));
  db.exec('CREATE TABLE test(value TEXT)');db.prepare('INSERT INTO test VALUES(?)').run('SENSITIVE-TEXT-9633');
  db.close();db=null;
  const raw=fs.readFileSync(file);assert.notEqual(raw.subarray(0,16).toString(),'SQLite format 3\0');assert.equal(raw.includes(Buffer.from('SENSITIVE-TEXT-9633')),false);

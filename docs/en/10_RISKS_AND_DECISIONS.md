@@ -1,3 +1,7 @@
 # Limits and safety decisions
 
 Keep backups and passwords separately. There is no password reset. SQLCipher protection applies to protected projects. Filenames, clipboard, unencrypted exports and copies can remain readable. Tray visibility is separate from locking; optional idle and Windows lock-screen triggers are configurable. Setup and Portable use separate profiles. Changes to format compatibility, synchronization or data retention require explicit product decisions and regression coverage.
+
+Read-only prevents accidental edits and deletion in the app. It leaves reading, copying, export and organization available, and a duplicate can be edited. Use project protection to encrypt the contents. Recovery covers edits already received and saved by main. Data still held exclusively in a crashed renderer may be lost. Publishing a new project requires filesystem support for a hard link. An existing project can still be opened when the new-copy operation is unavailable.
+
+The app checks the destination identity again immediately before a confirmed replacement. A separate process can still change the path between that check and the OS rename. Creating a new project and Save As publish a completed file without overwriting an existing destination. On a disposable Windows exFAT volume, the test opened an existing project and verified that unsupported creation and copying preserved the originals and left no partial files.

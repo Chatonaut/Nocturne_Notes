@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
-const {ProjectStore,newProject}=require('../storage');
+const {ProjectStoreV3:ProjectStore,newProjectV3:newProject}=require('../storage-v3');
 const {valid}=require('../ipc-contract');
 test('search offsets address the original Unicode string',()=>{
  const context={window:{}};
@@ -45,7 +45,7 @@ test('a second process cannot open an exclusively locked project',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-cross-process-')),file=path.join(dir,'a.ns');let store;
  try{
   newProject(file);store=new ProjectStore(file);
-  const child=spawnSync(process.execPath,['-e',"const {ProjectStore}=require('./storage');try{const s=new ProjectStore(process.argv[1]);s.close();process.exit(2)}catch(e){process.exit(/locked|busy|заблокирован/i.test(e.message)?0:3)}",file],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:15000});
+  const child=spawnSync(process.execPath,['-e',"const {ProjectStoreV3}=require('./storage-v3');try{const s=new ProjectStoreV3(process.argv[1]);s.close();process.exit(2)}catch(e){process.exit(/locked|busy|заблокирован/i.test(e.message)?0:3)}",file],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:15000});
   assert.ifError(child.error);assert.equal(child.status,0,child.stderr);
  }finally{store?.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
@@ -54,7 +54,7 @@ test('recovery survives abrupt process exit without an orderly close',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-crash-')),file=path.join(dir,'a.ns'),recoveryDir=path.join(dir,'recovery');let store;
  try{
   newProject(file);
-  const child=spawnSync(process.execPath,['-e',"const {ProjectStore}=require('./storage');const {RecoveryStore}=require('./recovery');const s=new ProjectStore(process.argv[1]);const n=s.snapshot().notes[0];new RecoveryStore(process.argv[2]).save(s.path,{id:n.id,title:'recovered',html:'<p>before exit</p>'});process.exit(17);",file,recoveryDir],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:15000});
+  const child=spawnSync(process.execPath,['-e',"const {ProjectStoreV3}=require('./storage-v3');const {RecoveryStore}=require('./recovery');const s=new ProjectStoreV3(process.argv[1]);const n=s.snapshot().notes[0];new RecoveryStore(process.argv[2]).save(s.path,{id:n.id,title:'recovered',html:'<p>before exit</p>'},s.editableNote(n.id));process.exit(17);",file,recoveryDir],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:15000});
   assert.ifError(child.error);assert.equal(child.status,17,child.stderr);store=new ProjectStore(file);
   assert.equal(new RecoveryStore(recoveryDir).restore(store),1);assert.equal(store.snapshot().notes[0].html,'<p>before exit</p>');
  }finally{store?.close();fs.rmSync(dir,{recursive:true,force:true});}

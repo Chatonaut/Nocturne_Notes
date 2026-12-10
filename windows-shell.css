@@ -98,12 +98,6 @@ body.is-electron:has(.window.is-maximized) .nocturne-native-corner-grip { displa
    Keep the user's body font size and line-height settings authoritative. */
 body.is-electron { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body.is-electron .note-list { padding-left: 20px; padding-right: 19px; }
-body.is-electron .note-list .note-row {
-  font-size: 15px;
-  min-height: 36px;
-  padding-left: 12px;
-  padding-right: 12px;
-}
 body.is-electron .note-title {
   font-size: 24px;
   line-height: 30px;

@@ -1,6 +1,7 @@
+param([switch]$PortableOnly)
 $ErrorActionPreference = 'Stop'
 $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
-if ($version -cne '3.0.0') { throw "Unexpected release version: $version" }
+if ($version -cne '3.1.0') { throw "Unexpected release version: $version" }
 
 $locales = @(Get-ChildItem -LiteralPath 'dist/win-unpacked/locales' -Filter '*.pak' | Select-Object -ExpandProperty Name | Sort-Object)
 if (($locales -join '|') -cne 'en-US.pak|ru.pak') { throw "Unexpected locales: $($locales -join ', ')" }
@@ -9,13 +10,14 @@ $assets = [ordered]@{
   'Nocturne Notes Setup.exe' = 'Nocturne.Notes.Setup.exe'
   'Nocturne Notes Portable.exe' = 'Nocturne.Notes.Portable.exe'
 }
+if ($PortableOnly) { $assets.Remove('Nocturne Notes Setup.exe') }
 $installed = Get-Item -LiteralPath 'dist/win-unpacked/Nocturne Notes.exe'
 foreach ($file in @($installed) + @($assets.Keys | ForEach-Object { Get-Item -LiteralPath (Join-Path 'dist' $_) })) {
   if ($file.Length -lt 10000000) { throw "Unexpected executable size: $($file.Name)" }
   $info = $file.VersionInfo
   $productVersion = "$($info.ProductMajorPart).$($info.ProductMinorPart).$($info.ProductBuildPart)"
-  if ($productVersion -cne $version -or $info.ProductVersion -notmatch '^3\.0(?:\.0){0,2}$') {
-    throw "Unexpected product version in $($file.Name): $($info.ProductVersion)"
+  if ($productVersion -cne $version -or $info.ProductVersion -cne $version -or $info.FileVersion -cne $version) {
+    throw "Unexpected version in $($file.Name): FileVersion=$($info.FileVersion), ProductVersion=$($info.ProductVersion)"
   }
   Write-Host "Verified $($file.Name), product version $($info.ProductVersion)"
 }

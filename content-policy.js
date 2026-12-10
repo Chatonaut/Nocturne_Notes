@@ -95,7 +95,7 @@
    const dest=tags.has(tag)?(Object.hasOwn(aliases,tag)?aliases[tag]:tag):'span';
    let attrs='';
    if(dest==='a'){const href=safeLink(get(n,'href'));if(href)attrs=' href="'+attr(href)+'" target="_blank" rel="noopener noreferrer"'+(get(n,'data-auto-link')==='1'?' data-auto-link="1"':'');}
-   if(dest==='ul'&&get(n,'data-checklist')==='1')attrs=' data-checklist="1"';
+   if(dest==='ul'&&get(n,'data-checklist')==='1')attrs=' data-checklist="1"'+(get(n,'data-checklist-origin')==='list'?' data-checklist-origin="list"':'');
    if(dest==='li'&&tagOf(n.parentNode)==='ul'&&get(n.parentNode,'data-checklist')==='1')attrs=' data-checked="'+(get(n,'data-checked')==='1'?'1':'0')+'"';
    if(dest==='span'&&(tag==='font'||tag==='span')){
     const m=/(?:^|;)\s*color\s*:\s*([^;]+)\s*(?:;|$)/i.exec(get(n,'style')||'');

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {DatabaseSync}=require('node:sqlite');
 const {ProjectStoreV3,newProjectV3}=require('../storage-v3');
-const {ProjectStore:ForeignStore,newProject:newForeignProject}=require('../storage');
+const {ProjectStore:ForeignStore,newProject:newForeignProject}=require('../reference/legacy-storage');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-v3-native-'));
 const key=crypto.randomBytes(32),wrong=crypto.randomBytes(32);
 const marker='V3-NATIVE-SYNTHETIC-SECRET-'+crypto.randomUUID();

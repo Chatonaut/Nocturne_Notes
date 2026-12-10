@@ -2,8 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {DatabaseSync}=require('node:sqlite');
-const {ProjectStoreV3,newProjectV3,FORMAT_V3,nameKey}=require('../storage-v3');
-const {newProject,FORMAT:foreignFormat}=require('../storage');
+const {ProjectStoreV3,newProjectV3,FORMAT_V3,USER_VERSION,nameKey}=require('../storage-v3');
+const {newProject,FORMAT:foreignFormat}=require('../reference/legacy-storage');
 function fixture(fn){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-v3-store-'));
  const file=path.join(dir,'project.ns'),copy=path.join(dir,'copy.ns');
@@ -36,7 +36,7 @@ test('v3 project creates, validates, reopens and retains active note',()=>fixtur
  let db=new ProjectStoreV3(file);
  const first=db.snapshot().notes[0];
  assert.equal(db.meta('format'),FORMAT_V3);
- assert.equal(db.db.prepare('PRAGMA user_version').get().user_version,3);
+ assert.equal(db.db.prepare('PRAGMA user_version').get().user_version,USER_VERSION);
  assert.equal(db.snapshot().notes.length,1);
  const next=db.addNote('Second');
  db.selectNote(next.id);

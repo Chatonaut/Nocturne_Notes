@@ -17,9 +17,8 @@ button:disabled{opacity:.35;cursor:default}svg:not(.glass-wave){width:20px;heigh
 .workarea{display:flex;flex:1;min-height:0;position:relative;overflow:hidden;background:radial-gradient(ellipse 80% 200% at 0% 80%,#101012 0%,transparent 65%),#070707}
 .sidebar{width:var(--sidebar-w);min-width:var(--sidebar-w);position:relative;display:flex;flex-direction:column;border-right:1px solid #ffffff21;background:linear-gradient(90deg,#0a0a0b,#090909 85%,#101011);transition:width .24s ease,min-width .24s ease;z-index:3}
 .note-list{display:flex;flex-direction:column;gap:4px;flex:1;overflow-y:auto;min-height:0;padding:14px 19px 12px 20px;scrollbar-color:#2e2e2e transparent;scrollbar-width:thin}
-.note-row{display:block;width:100%;padding:10px 13px;border:1px solid transparent;background:transparent;border-radius:12px;min-height:40px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:350;letter-spacing:-.035em;color:#a2a2a6;transition:background .16s,color .16s,border-color .16s;user-select:none}
-.note-row:hover{color:#eee;background:#ffffff0a}.note-row.active{color:#f1f1f2;background:linear-gradient(120deg,#eeeeef27,#ffffff10 65%,#ffffff0b);border-color:#ffffff08;box-shadow:inset 0 1px 0 #ffffff0e,0 3px 13px #0002}
-.note-row.dragging{opacity:.4}.note-row.drag-target{border-top:1px solid #a7a7b1}
+.note-row{overflow:hidden;user-select:none}
+.note-row.dragging{opacity:.4}
 .sidebar-footer{height:83px;flex:0 0 83px;position:relative;margin:0 19px 0 20px;border-top:1px solid #ffffff16;display:flex;justify-content:center;align-items:center}
 .add-note{width:42px;height:42px}.add-note svg{width:23px;height:23px;stroke-width:1.5}
 .sidebar-tab{position:absolute;right:-1px;top:50%;transform:translateY(-50%);height:75px;width:39px;z-index:4;border:1px solid #ffffff17;border-right:0;border-radius:35px 0 0 35px;background:radial-gradient(ellipse 100% 100% at 90% 50%,#202021,#0d0d0e 75%);box-shadow:inset 1px 0 0 #ffffff05,-5px 0 12px #0008;display:flex;align-items:center;justify-content:center;padding-left:10px;transition:background .2s}
@@ -46,8 +45,7 @@ body.is-electron .desktop{padding:8px;background:transparent}body.is-electron .w
 /* Locked Nocturne Notes reference proportions (1536×1024 design canvas). */
 :root{--sidebar-w:240px;--font-size:26px}
 .window{height:min(790px,calc(100dvh - 100px))}
-.note-list{padding-top:27px;gap:3px}
-.note-row{font-size:19px;min-height:49px;padding:12px 13px}
+.note-list{padding-top:calc(12px + .5 * max(15px,calc(var(--note-title-size,20px) - 2px)));gap:3px}
 .sidebar-footer{height:95px;flex-basis:95px}
 .add-note{height:52px;width:52px}
 .note-title{font-size:clamp(30px,3.2vw,43px);margin-bottom:104px}
@@ -65,7 +63,6 @@ body.is-electron .desktop{padding:8px;background:transparent}body.is-electron .w
 .sidebar.collapsed{width:0;min-width:0;border-right:0;background:transparent}
 .sidebar.collapsed .sidebar-tab{right:-25px;z-index:8}
 .sidebar.collapsed + .editor-outer{padding-left:11px}
-.note-row{font-family:"Segoe UI Variable Text","Segoe UI",Arial,sans-serif;font-size:15px;font-weight:350;letter-spacing:-.015em;line-height:1.25;min-height:36px;padding:7px 12px;border-radius:10px}
 .note-list{gap:3px}
 .editor{line-height:var(--line-height,1.64)}
 body.motion-reduced *,body.motion-reduced *::before,body.motion-reduced *::after{transition-duration:0s!important;animation-duration:0s!important;scroll-behavior:auto!important}
@@ -328,8 +325,6 @@ body.sidebar-resizing .sidebar{transition:none!important}
 
 /* Vertically center each note title INSIDE its own rounded sidebar button.
    Preserve existing button height, typography, horizontal padding and colors. */
-.note-row { display:flex; align-items:center; padding-top:0; padding-bottom:0; }
-.note-row-label { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block; }
 @media (prefers-reduced-motion:reduce) {
   .sidebar, .sidebar-tab svg { transition:none!important; }
 }
@@ -465,25 +460,6 @@ body.sidebar-resizing .sidebar{transition:none!important}
 .editor-scroll, .window.small-note-title .editor-scroll { padding-bottom:var(--editor-bottom-padding,30px); scroll-padding-bottom:var(--editor-bottom-padding,30px); }
 
 
-/* One-line note names without ellipsis or wrapping.
-   Long text is silently clipped at the button edge. Keep previous one-line height. */
-.note-list .note-row {
-  flex: 0 0 auto;
-  height: auto;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip;
-}
-.note-list .note-row-label {
-  display: block;
-  min-width: 0;
-  width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: clip;
-  overflow-wrap: normal;
-  word-break: normal;
-}
 
 
 /* Isolated settings refinements. */
@@ -525,13 +501,6 @@ body.sidebar-resizing .sidebar{transition:none!important}
 
 
 /* Nocturne Notes — agreed refinements. Existing visual tokens remain untouched. */
-/* Active-note status is pinned to the row's right edge, never inside the title. */
-.note-list .note-row{display:flex;align-items:center;min-width:0;gap:7px;}
-.note-list .note-row-label{flex:1 1 auto;width:auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:clip;}
-.note-save-dot{display:block;flex:0 0 6px;width:6px;height:6px;border-radius:50%;margin-left:auto;background:#49c779;pointer-events:auto;}
-.note-save-dot[data-status="pending"]{background:#e5b65a;}
-.note-save-dot[data-status="error"]{background:#df7272;}
-/* Existing row right inset is 13px, so the dot remains at a stable edge position. */
 .heading-popover{width:210px;max-width:calc(100% - 24px);padding:9px;}
 .heading-option{min-height:32px;padding:5px 8px;gap:8px;border-radius:8px;}
 .heading-option + .heading-option{margin-top:2px;}
@@ -587,10 +556,14 @@ body.sidebar-resizing .sidebar{transition:none!important}
 .search-heading button:hover{background:#ffffff1c;color:white;}
 .search-heading button svg{height:13px;width:13px;}
 .sidebar-search>#search-query,.sidebar-search>#search-replacement{display:block;width:100%;min-width:0;height:35px;min-height:35px;box-sizing:border-box;padding:0 10px;}
-.search-scope{display:flex;gap:2px;min-height:32px;padding:3px;border:1px solid #ffffff1f;border-radius:10px;background:#ffffff08;}
-.search-scope button{flex:1 1 0;min-width:0;height:26px;padding:0 2px;border:0;border-radius:7px;background:transparent;color:#9d9da2;font-size:11px;white-space:nowrap;}
-.search-scope button.selected{background:#ffffff1d;color:#f3f3f4;box-shadow:inset 0 1px 0 #ffffff0b;}
-.search-scope button:hover:not(.selected){background:#ffffff0e;color:#ddd;}
+.search-scope{
+ --scope-text:#9d9da2;--scope-hover:#ffffff0e;--scope-hover-text:#ddd;
+ --scope-selected:#ffffff1d;--scope-selected-text:#f3f3f4;
+ display:flex;gap:2px;min-height:32px;padding:3px;border:1px solid #ffffff1f;border-radius:10px;background:#ffffff08;
+}
+.search-scope button{flex:1 1 0;min-width:0;height:26px;padding:0 2px;border:0;border-radius:7px;background:transparent;color:var(--scope-text);font-size:11px;white-space:nowrap;}
+.search-scope button[aria-pressed="false"]:hover{background:var(--scope-hover);color:var(--scope-hover-text);}
+.search-scope button[aria-pressed="true"]{background:var(--scope-selected);color:var(--scope-selected-text);}
 .search-actions button{white-space:nowrap;font-size:11px;}
 .dialog-backdrop.about-open .glass-dialog{width:min(342px,calc(100% - 30px));}
 .dialog-backdrop.about-open #dialog-heading{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}

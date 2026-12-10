@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(process.env.NOCTURNE_BENCH_ROOT);
 const profile=path.resolve(process.env.NOCTURNE_BENCH_PROFILE);
 app.setPath('userData',profile);
-const {newProject,ProjectStore}=require(path.join(root,'storage.js'));
+const {newProject,ProjectStore}=require(path.join(root,fs.existsSync(path.join(root,'storage.js'))?'storage.js':'reference/legacy-storage.js'));
 const {RecoveryStore}=require(path.join(root,'recovery.js'));
 const file=path.join(profile,'benchmark.ns');
 const body=Array.from({length:800},(_,i)=>'<p>Строка '+i+' <strong>Тест форматирования</strong> — обычный текст.</p>').join('');

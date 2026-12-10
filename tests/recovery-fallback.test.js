@@ -1,7 +1,7 @@
 'use strict';
 // Simulate missing file IDs on real, disposable files. This is not a FAT/exFAT hardware test.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {ProjectStore,newProject}=require('../storage'),{RecoveryStore}=require('../recovery');
+const {ProjectStoreV3:ProjectStore,newProjectV3:newProject}=require('../storage-v3'),{RecoveryStore}=require('../recovery');
 function fixture(fn){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-no-id-'));try{return fn(dir);}finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100});}}
 test('recovery without file ID uses canonical single-link path, isolates copies and replacements',t=>fixture(dir=>{
  const real=path.join(dir,'files'),alias=path.join(dir,'alias');fs.mkdirSync(real);fs.symlinkSync(real,alias,process.platform==='win32'?'junction':'dir');

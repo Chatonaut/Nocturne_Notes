@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {ProjectStore,newProject,encryptedFile}=require('../storage');
+const {ProjectStoreV3:ProjectStore,newProjectV3}=require('../storage-v3');
+const {encryptedFile}=require('../project-files');
+const newProject=(file,notes,password)=>newProjectV3(file,{notes,password});
 test('whole project encryption, trash, recovery, copies and password change',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-encryption-')),plain=path.join(dir,'plain.ns'),secret=path.join(dir,'secret.ns'),changed=path.join(dir,'changed.ns'),copy=path.join(dir,'copy.ns'),removed=path.join(dir,'removed.ns');
  const key=Buffer.from('long test passphrase 1'),newKey=Buffer.from('long test passphrase 2');
@@ -27,7 +29,7 @@ test('encrypted recovery survives abrupt exit and failed protected copy preserve
  let store;
  try{
   newProject(file,[{title:'original',html:'<p>original</p>'}],key);
-  const child=spawnSync(process.execPath,['-e',"const {ProjectStore}=require('./storage');const s=new ProjectStore(process.argv[1],Buffer.from('synthetic crash passphrase'));const n=s.snapshot().notes[0];s.saveProtectedRecovery({id:n.id,title:'RECOVERED-PROTECTED',html:'<p>RECOVERED-PROTECTED</p>'});process.exit(17);",file],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:30000});
+  const child=spawnSync(process.execPath,['-e',"const {ProjectStoreV3}=require('./storage-v3');const s=new ProjectStoreV3(process.argv[1],Buffer.from('synthetic crash passphrase'));const n=s.snapshot().notes[0];s.saveProtectedRecovery({id:n.id,title:'RECOVERED-PROTECTED',html:'<p>RECOVERED-PROTECTED</p>'});process.exit(17);",file],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:30000});
   assert.ifError(child.error);assert.equal(child.status,17,child.stderr);
   assert.equal(fs.readFileSync(file).includes(Buffer.from('RECOVERED-PROTECTED')),false);
   store=new ProjectStore(file,key);assert.equal(store.restoreProtectedRecovery(),1);assert.equal(store.snapshot().notes[0].title,'RECOVERED-PROTECTED');
@@ -55,10 +57,10 @@ test('SQLCipher rollback journal contains no note plaintext and an interrupted t
   if(fs.existsSync(journal))noPlaintext(fs.readFileSync(journal));
   store.close();store=null;assert.equal(fs.existsSync(journal),false,'journal removed after orderly close');
   const child=spawnSync(process.execPath,['-e',`
-   const fs=require('node:fs'),assert=require('node:assert/strict'),{ProjectStore}=require('./storage');
-   const file=process.argv[1],s=new ProjectStore(file,Buffer.from('A1bcdef8'));
+   const fs=require('node:fs'),assert=require('node:assert/strict'),{ProjectStoreV3}=require('./storage-v3');
+   const file=process.argv[1],s=new ProjectStoreV3(file,Buffer.from('A1bcdef8'));
    s.db.exec('PRAGMA cache_size=8; PRAGMA cache_spill=ON; BEGIN IMMEDIATE;');
-   for(const n of s.snapshot().notes)s.updateNote({id:n.id,title:'PRIVATE-JOURNAL-AFTER-3C91',html:'<p>'+'PRIVATE-JOURNAL-AFTER-3C91'.repeat(650)+'</p>'});
+   for(const n of s.snapshot().notes)s._updateNote({id:n.id,title:'PRIVATE-JOURNAL-AFTER-3C91',html:'<p>'+'PRIVATE-JOURNAL-AFTER-3C91'.repeat(650)+'</p>'});
    const j=fs.readFileSync(file+'-journal');assert.ok(j.length>4096,'journal must contain rollback pages');
    assert.equal(j.subarray(0,8).toString('hex'),'d9d505f920a163d7','cache spill must create a hot journal');
    process.exit(17);
@@ -77,14 +79,14 @@ test('SQLCipher rollback journal contains no note plaintext and an interrupted t
  }finally{store?.close();key.fill(0);fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
 });
 
-test('inconsistent encrypted pin order is normalized and copies preserve pinned group order',()=>{
+test('encrypted copies preserve the explicit pinned group and note ordering',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-encrypted-pins-')),file=path.join(dir,'pins.ns'),copy=path.join(dir,'copy.ns'),key=Buffer.from('synthetic pin ordering password');let db,other;
  try{
   newProject(file,['A','B','C','D'].map(title=>({title,html:'<p>PIN-PRIVATE-'+title+'</p>'})),key);
   db=new ProjectStore(file,key);const original=db.snapshot(),[a,b,c,d]=original.notes.map(n=>n.id);
-  db.setMeta('pinned_notes',JSON.stringify([d,b]));db.close();db=new ProjectStore(file,key);
+  db.setPinned(b,true);db.setPinned(d,true);db.close();db=new ProjectStore(file,key);
   assert.deepEqual(db.snapshot().notes.map(n=>n.id),[b,d,a,c]);assert.equal(db.snapshot().activeId,a);
-  assert.throws(()=>db.reorder([d,b,a,c]),/открепите/);db.reorder([b,d,c,a]);db.copyTo(copy);
+  assert.throws(()=>db.reorder([a,d,b,c]),/Перемещение между папками/);db.reorder([d,b,c,a]);db.copyTo(copy);
   other=new ProjectStore(copy,key);assert.deepEqual(other.snapshot().notes,db.snapshot().notes);other.close();other=null;
   assert.throws(()=>new ProjectStore(copy));assert.equal(fs.readFileSync(copy).includes(Buffer.from('PIN-PRIVATE-')),false);
  }finally{other?.close();db?.close();key.fill(0);fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

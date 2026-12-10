@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'), assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {ProjectStore,newProject}=require('../storage');
+const {ProjectStore,newProject}=require('../reference/legacy-storage');
 function fixture(fn){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-notes-test-'));const file=path.join(dir,'project.ns');try{return fn(file)}finally{fs.rmSync(dir,{recursive:true,force:true})}}
 test('create, save, reopen and restore active note',()=>fixture(file=>{
  newProject(file,[{title:'Начало',html:'<p>Hello</p>'}]);

@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {sameFile}=require('../storage');
+const {sameFile}=require('../project-files');
 test('distinct 64-bit file IDs that round to the same Number remain distinct',t=>{
  const a=9007199254740992n,b=a+1n;
  assert.equal(Number(a),Number(b));

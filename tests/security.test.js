@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {sanitizeHTML,markdown,plainText,exportHTML}=require('../html-content');
 const {valid}=require('../ipc-contract');
-const {ProjectStore,newProject}=require('../storage');
+const {ProjectStoreV3:ProjectStore,newProjectV3:newProject}=require('../storage-v3');
 const {RecoveryStore}=require('../recovery');
 test('HTML parser strips executable content, attributes and unsafe links',()=>{
  const raw='<svg><script>alert(1)</script></svg><img src=x onerror=alert(1)><p onclick=x><b>Good</b><a href="jav&#x61;script:alert(1)">bad</a><span style="color:#123; background:url(x)">color</span></p>';

@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawn,spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks');
 const {newProjectV3:newProject}=require('../storage-v3');const {sameFile}=require('../project-files');
 if(process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true'||!process.env.RUNNER_TEMP||!process.env.APPDATA)throw Error('Portable launch test requires a disposable Windows CI runner');
-const profile=path.join(process.env.APPDATA,'Nocturne Notes 3.0 Experimental Portable');
+const profile=path.join(process.env.APPDATA,'Nocturne Notes Portable');
 if(fs.existsSync(profile))throw Error('Refusing to use an existing Portable profile');
 const dir=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'nocturne-portable-launch-')),project=path.join(dir,'portable smoke.ns');
 const exe=path.resolve(__dirname,'../dist/Nocturne Notes Portable.exe');

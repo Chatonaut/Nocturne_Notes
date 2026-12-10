@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {ProjectStore,newProject}=require('../storage'),{valid}=require('../ipc-contract');
+const {ProjectStore,newProject}=require('../reference/legacy-storage'),{valid}=require('../ipc-contract');
 test('pin metadata survives reopening and copy, prevents deleting and all cross-pin reorders',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-pins-')),file=path.join(dir,'a.ns'),copy=path.join(dir,'b.ns');let db,other;
  try{

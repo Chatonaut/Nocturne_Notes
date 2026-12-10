@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),{performance}=require('node:perf_hooks');
-const {ProjectStore,newProject}=require('../storage'),{RecoveryStore}=require('../recovery');
+const {ProjectStore,newProject}=require('../reference/legacy-storage'),{RecoveryStore}=require('../recovery');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-encryption-bench-')),key=crypto.randomBytes(32);
 const rows=[];let store;
 const notes=Array.from({length:120},(_,i)=>({title:'Note '+i,html:i===0?'<p>'+('synthetic text '.repeat(8000))+'</p>':'<p>Text</p>'}));

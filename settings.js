@@ -10,7 +10,7 @@ const EDITOR_FONTS=Object.freeze({
  times:Object.freeze({label:'Times New Roman',family:'"Times New Roman",Georgia,serif'})
 });
 const BACKUP_INTERVALS=Object.freeze([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,36,48,72,96,120,144,168]);
-const DEFAULT_SETTINGS=Object.freeze({language:'en',minimizeToTray:false,editorFont:'segoe',fontSize:17,titleSize:20,lineHeight:1.1,autosaveMs:60000,restoreLastProject:true,sidebarWidth:240,formatToolbarEnabled:true,saveIndicatorsEnabled:true,spellcheckEnabled:false,theme:'dark',wordCount:false,autoLink:true,idleLock:false,idleMinutes:5,lockScreen:false,showShortcut:false,showAccelerator:'Ctrl+Alt+N',captureShortcut:false,captureAccelerator:'Ctrl+Alt+Shift+N',backupEnabled:false,backupHours:24,backupRetention:7,backupChangedOnly:true,updateMode:'off',showNoteTitle:true,showFolderCounts:false});
+const DEFAULT_SETTINGS=Object.freeze({language:'en',minimizeToTray:false,editorFont:'segoe',fontSize:17,titleSize:20,lineHeight:1.1,autosaveMs:60000,restoreLastProject:true,sidebarWidth:240,formatToolbarEnabled:true,saveIndicatorsEnabled:true,spellcheckEnabled:false,theme:'dark',wordCount:false,autoLink:true,idleLock:false,idleMinutes:5,lockScreen:false,showShortcut:false,showAccelerator:'Ctrl+Alt+N',captureShortcut:false,captureAccelerator:'Ctrl+Alt+Shift+N',backupEnabled:false,backupHours:24,backupRetention:7,backupChangedOnly:true,updateMode:'off',showNoteTitle:true,showFolderCounts:false,attachmentButton:true});
 function safeSettings(raw){
  const v=raw&&typeof raw==='object'?raw:{};
  return {
@@ -27,6 +27,7 @@ function safeSettings(raw){
   saveIndicatorsEnabled:typeof v.saveIndicatorsEnabled==='boolean'?v.saveIndicatorsEnabled:true,
   spellcheckEnabled:typeof v.spellcheckEnabled==='boolean'?v.spellcheckEnabled:false,
   showNoteTitle:typeof v.showNoteTitle==='boolean'?v.showNoteTitle:true,
+  attachmentButton:v.attachmentButton!==false,
   showFolderCounts:v.showFolderCounts===true,
   theme:v.theme==='light'?'light':'dark',wordCount:v.wordCount===true,autoLink:v.autoLink!==false,
   idleLock:v.idleLock===true,idleMinutes:Number.isInteger(v.idleMinutes)&&v.idleMinutes>=1&&v.idleMinutes<=60?v.idleMinutes:5,lockScreen:v.lockScreen===true,

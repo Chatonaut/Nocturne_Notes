@@ -51,8 +51,10 @@ test('Windows packaging includes installer and Portable with two locales',()=>{
  assert.ok(pkg.build.files.includes('brand.css'));
  assert.ok(pkg.build.files.includes('preview-api.js'));
  assert.ok(pkg.build.files.includes('window-shape.js'));
- assert.equal(pkg.version,'3.0.0');
- assert.equal(pkg.build.appId,'com.nocturnenotes.experimental');
+ assert.equal(pkg.version,'3.1.0');
+ assert.equal(pkg.build.buildVersion,pkg.version);
+ assert.equal(pkg.shortVersionWindows,pkg.version);
+ assert.equal(pkg.build.appId,'com.nocturnenotes');
  assert.equal(pkg.devDependencies.electron,'45.5.0');
  assert.ok(pkg.build.files.includes('corner-resize.js'));
  assert.equal(pkg.build.win.icon,'assets/nocturne-notes-refined.ico');
@@ -132,8 +134,8 @@ test('Portable uses a separate profile; all eight resize grips exist',()=>{
  const main=read('main.js'),preload=read('preload.js'),css=read('windows-shell.css');
  assert.match(main,/const isPortable=app.isPackaged&&!!process.env.PORTABLE_EXECUTABLE_FILE/);
  assert.match(main,/if\(app\.isPackaged\)/);
- assert.match(main,/Nocturne Notes 3\.0 Experimental Portable'/);
- assert.match(main,/com\.nocturnenotes\.experimental\.portable':'com\.nocturnenotes\.experimental'/);
+ assert.match(main,/Nocturne Notes Portable':'Nocturne Notes'/);
+ assert.match(main,/com\.nocturnenotes\.portable':'com\.nocturnenotes'/);
  assert.match(main,/app.setPath\('userData',profile\)/);
  assert.match(preload,/\['nw','ne','sw','se','n','s','w','e'\]/);
  assert.match(css,/\.corner-e \{ right:0/);

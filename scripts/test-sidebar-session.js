@@ -47,7 +47,7 @@ async function child(){
 function parent(){
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-sidebar-session-')),file=path.join(profile,'sidebar.ns');
  try{
-  require('../storage').newProject(file,[{title:'Sidebar fixture',html:'<p>Sidebar fixture body</p>'}]);
+  require('../reference/legacy-storage').newProject(file,[{title:'Sidebar fixture',html:'<p>Sidebar fixture body</p>'}]);
   fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({lastProject:file,sidebarCollapsed:false,settings:{restoreLastProject:true,language:'en'}}));
   for(const phase of ['initial','collapsed','expanded']){
    const p=spawnSync(require('electron'),[__filename],{cwd:root,env:{...process.env,NOCTURNE_SIDEBAR_PROFILE:profile,NOCTURNE_SIDEBAR_PHASE:phase},encoding:'utf8',timeout:120000});

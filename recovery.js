@@ -53,31 +53,40 @@ class RecoveryStore {
   if(!Object.keys(data.notes).length){try{fs.unlinkSync(file)}catch(e){if(e.code!=='ENOENT')throw e}return;}
   fs.mkdirSync(this.directory,{recursive:true});
   const tmp=file+'.'+crypto.randomUUID()+'.tmp';
-  try{fs.writeFileSync(tmp,JSON.stringify(data),{encoding:'utf8',flush:true});fs.renameSync(tmp,file)}
-  finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp)}
+  let fd=fs.openSync(tmp,'wx');
+  try{
+   fs.writeFileSync(fd,JSON.stringify(data),'utf8');fs.fsyncSync(fd);fs.closeSync(fd);fd=null;
+   fs.renameSync(tmp,file);
+  }finally{
+   if(fd!==null)fs.closeSync(fd);
+   try{fs.unlinkSync(tmp);}catch(error){if(error.code!=='ENOENT')console.warn('Recovery temporary cleanup failed');}
+  }
  }
- save(projectPath,note){
+ save(projectPath,note,base=null){
   if(!validNote(note))throw new Error('Некорректный восстановительный черновик');
   const data=this.load(projectPath);
-  data.notes[note.id]={title:note.title,html:sanitizeHTML(note.html),updatedAt:Date.now()};
+  data.notes[note.id]={title:note.title,html:sanitizeHTML(note.html),updatedAt:Date.now(),...(base?{baseUpdatedAt:base.updatedAt,editGeneration:base.editGeneration}:{})};
   this.write(projectPath,data);
  }
  remove(projectPath,id){
   const data=this.load(projectPath);if(!Object.hasOwn(data.notes,id))return;
   delete data.notes[id];this.write(projectPath,data);
  }
- restore(store){
+ restore(store,sourcePath=store.path){
   if(store.encrypted)return store.restoreProtectedRecovery();
-  const data=this.load(store.path);let count=0;
+  const data=this.load(sourcePath);let count=0;
   const current=store.snapshot().notes;
   for(const n of current){
    const saved=data.notes[n.id];if(!saved)continue;
-   if(validNote({id:n.id,...saved})&&Number.isFinite(saved.updatedAt)&&saved.updatedAt>=n.updatedAt&&(saved.title!==n.title||saved.html!==n.html)){
-    store.updateNote({id:n.id,title:saved.title,html:saved.html});count++;
+   const generation=n.editGeneration??0;
+   const sameBase=saved.baseUpdatedAt===undefined?generation===0&&Number.isFinite(saved.updatedAt)&&saved.updatedAt>=n.updatedAt:
+    saved.baseUpdatedAt===n.updatedAt&&saved.editGeneration===generation;
+   if(!n.readOnly&&sameBase&&validNote({id:n.id,...saved})&&(saved.title!==n.title||saved.html!==n.html)){
+    store.updateNote({id:n.id,title:saved.title,html:saved.html,editGeneration:generation});count++;
    }
    delete data.notes[n.id];
   }
-  this.write(store.path,data);
+  if(sourcePath===store.path)this.write(store.path,data);
   return count;
  }
 }

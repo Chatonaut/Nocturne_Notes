@@ -2,8 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {DatabaseSync}=require('node:sqlite');
-const {ProjectStore,newProject,FORMAT}=require('../storage');
-test('current project marker and schema round-trip preserve notes, order, active note and trash',()=>{
+const {ProjectStore,newProject,FORMAT}=require('../reference/legacy-storage');
+test('legacy project fixture preserves notes, order, active note and trash',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-format-')),file=path.join(dir,'project.ns'),copy=path.join(dir,'copy.ns');let store,other,raw;
  try{
   newProject(file,['One','Two','Three'].map(title=>({title,html:'<p><strong>'+title+'</strong></p>'})));

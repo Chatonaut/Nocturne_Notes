@@ -11,14 +11,14 @@ $start = Join-Path ([Environment]::GetFolderPath('Programs')) 'Nocturne Notes.ln
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Nocturne Notes.lnk'
 $icon = Join-Path $folder 'resources\nocturne-start-menu.ico'
 function Run-Checked($file, $arguments) {
-  $p = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
+  $p = Start-Process -FilePath $file -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
   if ($p.ExitCode -ne 0) { throw "$file exited with $($p.ExitCode)" }
 }
 function IconPath($shortcut) {
   return (($shortcut.IconLocation -split ',')[0]).Trim('"')
 }
 if (!$env:APPDATA) { throw 'Missing APPDATA' }
-$userDataDirectory = Join-Path $env:APPDATA 'Nocturne Notes 3.0 Experimental'
+$userDataDirectory = Join-Path $env:APPDATA 'Nocturne Notes'
 $project = Join-Path $env:RUNNER_TEMP 'Nocturne Notes Release Smoke.ns'
 $associationKey = 'Registry::HKEY_CURRENT_USER\Software\Classes\.ns'
 if (Test-Path -LiteralPath $associationKey) { throw 'Refusing to overwrite an existing .ns file association' }
@@ -29,6 +29,17 @@ try {
   Run-Checked $setup "/S /D=$folder"
   foreach ($file in @($exe,$uninstall,$start,$desktop,$icon)) {
     if (!(Test-Path -LiteralPath $file)) { throw "Installed file missing: $file" }
+  }
+  foreach ($file in @($exe,$uninstall)) {
+    $version = (Get-Item -LiteralPath $file).VersionInfo
+    if ($version.FileVersion -cne $manifest.version -or $version.ProductVersion -cne $manifest.version) { throw "Unexpected installed version: $file" }
+  }
+  $entries = @(Get-ChildItem 'Registry::HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+    Get-ItemProperty | Where-Object { $_.UninstallString -eq ('"{0}" /currentuser' -f $uninstall) })
+  if ($entries.Count -ne 1) { throw "Expected one Installed apps entry for the test uninstall executable. Found $($entries.Count)." }
+  $expectedName = "$($manifest.build.productName) $($manifest.version)"
+  if ($entries[0].DisplayName -cne $expectedName -or $entries[0].DisplayVersion -cne $manifest.version) {
+    throw "Unexpected Installed apps metadata. Name=$($entries[0].DisplayName), version=$($entries[0].DisplayVersion), expected $expectedName / $($manifest.version)."
   }
   $shell = New-Object -ComObject WScript.Shell
   $menuLink = $shell.CreateShortcut($start)

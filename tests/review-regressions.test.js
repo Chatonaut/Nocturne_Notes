@@ -1,19 +1,20 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process'),crypto=require('node:crypto');
 const root=path.resolve(process.env.NOCTURNE_REVIEW_ROOT||path.join(__dirname,'..'));
-const {ProjectStore,newProject,assertReplaceable}=require(path.join(root,'storage'));
+const {ProjectStoreV3:ProjectStore,newProjectV3:newProject}=require(path.join(root,'storage-v3'));
+const {assertReplaceable}=require(path.join(root,'project-files'));
 const {RecoveryStore}=require(path.join(root,'recovery'));
 function fixture(fn){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-review-'));try{return fn(dir)}finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100});}}
 function atomic(dir,password=null){
- const file=path.join(dir,'project.ns');newProject(file,undefined,password);let s=new ProjectStore(file,password);
+ const file=path.join(dir,'project.ns');newProject(file,{password});let s=new ProjectStore(file,password);
  try{
-  const before=s.snapshot(),setMeta=s.setMeta;
-  s.setMeta=()=>{throw Error('synthetic active-note write failure');};
+  const before=s.snapshot(),prepare=s.db.prepare.bind(s.db);
+  s.db.prepare=sql=>{if(sql.startsWith('UPDATE project_state SET active_id='))throw Error('synthetic active-note write failure');return prepare(sql);};
   assert.throws(()=>s.addNote('Not committed'),/synthetic active-note write failure/);
   assert.deepEqual(s.snapshot(),before,'atomic note creation rollback');
   s.close();s=new ProjectStore(file,password);
   assert.deepEqual(s.snapshot(),before,'rollback survives reopen');
-  s.setMeta=setMeta;const note=s.addNote('Committed');
+  const note=s.addNote('Committed');
   assert.equal(s.snapshot().notes.length,before.notes.length+1);assert.equal(s.snapshot().activeId,note.id);
  }finally{s.close();}
 }
@@ -25,15 +26,15 @@ test('review: alias crash recovery',()=>fixture(dir=>{
  newProject(original,[{title:'Before',html:'<p>Before</p>'}]);
  fs.symlinkSync(files,junction,process.platform==='win32'?'junction':'dir');fs.linkSync(original,hard);fs.copyFileSync(original,copy);
  const recoveryDir=path.join(dir,'recovery'),r=new RecoveryStore(recoveryDir);
- const child=spawnSync(process.execPath,['-e',"const {ProjectStore}=require('./storage');const {RecoveryStore}=require('./recovery');const s=new ProjectStore(process.argv[1]);const n=s.snapshot().notes[0];new RecoveryStore(process.argv[2]).save(s.path,{id:n.id,title:'Recovered',html:'<p>before crash</p>'});process.exit(17);",original,recoveryDir],{cwd:root,encoding:'utf8',timeout:30000});
+ const child=spawnSync(process.execPath,['-e',"const {ProjectStoreV3}=require('./storage-v3');const {RecoveryStore}=require('./recovery');const s=new ProjectStoreV3(process.argv[1]);const n=s.snapshot().notes[0];new RecoveryStore(process.argv[2]).save(s.path,{id:n.id,title:'Recovered',html:'<p>before crash</p>'},s.editableNote(n.id));process.exit(17);",original,recoveryDir],{cwd:root,encoding:'utf8',timeout:30000});
  assert.ifError(child.error);assert.equal(child.status,17,child.stderr);
  let s;
  try{
   s=new ProjectStore(copy);assert.equal(r.restore(s),0,'identical byte copy must not inherit recovery');assert.equal(s.snapshot().notes[0].title,'Before');s.close();s=null;
   s=new ProjectStore(alias);assert.equal(r.restore(s),1,'recovery must follow the junction after crash');assert.equal(s.snapshot().notes[0].html,'<p>before crash</p>');assert.equal(r.restore(s),0);
-  const note=s.snapshot().notes[0];r.save(alias,{...note,title:'Hard link edit',html:'<p>Hard link edit</p>'});s.close();s=null;
+  const note=s.snapshot().notes[0];r.save(alias,{...note,title:'Hard link edit',html:'<p>Hard link edit</p>'},s.editableNote(note.id));s.close();s=null;
   s=new ProjectStore(hard);assert.equal(r.restore(s),1);assert.equal(s.snapshot().notes[0].title,'Hard link edit');
-  r.save(hard,{...note,title:'Renamed edit',html:'<p>Renamed edit</p>'});s.close();s=null;
+  r.save(hard,{...note,title:'Renamed edit',html:'<p>Renamed edit</p>'},s.editableNote(note.id));s.close();s=null;
   const renamed=path.join(files,'Renamed.ns');fs.renameSync(original,renamed);
   const spelling=process.platform==='win32'?path.join(files,'RENAMED.NS'):renamed;
   s=new ProjectStore(spelling);assert.equal(r.restore(s),1);assert.equal(s.snapshot().notes[0].title,'Renamed edit');

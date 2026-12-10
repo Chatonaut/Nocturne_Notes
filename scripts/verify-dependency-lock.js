@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {createHash}=require('node:crypto');
 const root=path.resolve(__dirname,'..');
 const lock=fs.readFileSync(path.join(root,'package-lock.json'));
-assert.equal(createHash('sha256').update(lock).digest('hex'),'29772fd516809732b6ce95a200ea3a85f7ec5577f2ac9ed1dc1d79f90949f78e','Dependency lock requires a fresh review');
+assert.equal(createHash('sha256').update(lock).digest('hex'),'e4055e1834646cbf4de4b1dd629043685838d350aabb994bd96e9ca425c68e43','Dependency lock requires a fresh review');
 const pkg=require('../package.json'),data=JSON.parse(lock);
 assert.equal(data.version,pkg.version);
 assert.equal(data.packages[''].version,pkg.version);

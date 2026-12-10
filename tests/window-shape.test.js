@@ -56,11 +56,15 @@ test('approved N remains small, centered and unmodified',()=>{
  const hash=crypto.createHash('sha256').update(img).digest('hex');
  assert.equal(hash,'987a418709736f7c199d24373fd8a3441f171c326323f7aef381280862f0e0dc');
 });
-test('About dialog shows the Windows package version without a zero patch number',()=>{
+test('About dialog displays all three components of the running package version',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const base=path.join(__dirname,'..');
  const pkg=JSON.parse(fs.readFileSync(path.join(base,'package.json'),'utf8'));
  const renderer=fs.readFileSync(path.join(base,'renderer.js'),'utf8');
- const displayVersion=pkg.version.replace(/\.0$/,'');
- assert.ok(renderer.includes(`L('Версия ${displayVersion}','Version ${displayVersion}')`));
+ const main=fs.readFileSync(path.join(base,'main.js'),'utf8');
+ assert.match(pkg.version,/^\d+\.\d+\.\d+$/);
+ assert.ok(renderer.includes(`let appVersion='${pkg.version}'`));
+ assert.ok(renderer.includes('appVersion=boot.version'));
+ assert.ok(main.includes("const appVersion=require('./package.json').version"));
+ assert.ok(main.includes('version:appVersion'));
 });

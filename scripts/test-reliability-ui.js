@@ -12,8 +12,8 @@ async function run(){
  const second=(await boot()).project.activeId;
  assert.notEqual(first,second);
  assert.equal((await boot()).project.notes.find(n=>n.id===second).html,'<p></p>');
- assert.equal(await js("document.querySelector('.note-row.active .note-save-dot')?.dataset.status"),'saved','new empty note is committed');
- assert.equal(await js("document.querySelector('.note-row.active .note-save-dot')?.title"),'Saved');
+ assert.equal(await js("document.querySelector('.note-row.active')?.dataset.saveStatus"),'saved','new empty note is committed');
+ assert.equal(await js("getComputedStyle(document.querySelector('.note-row.active'),'::before').backgroundColor"),'rgb(73, 199, 121)');
  const transition=await js("(()=>{const e=document.querySelector('#editor');e.innerHTML='<p>SWITCH MARKER</p>';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));document.querySelectorAll('.note-row')[0].click();const allowed=e.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data:'x'}));return {frozen:e.contentEditable==='false',allowed};})()");
  assert.deepEqual(transition,{frozen:true,allowed:false});
  await wait(()=>js("document.querySelector('.note-row.active').dataset.id==="+JSON.stringify(first)+" && !document.querySelector('#note-title').readOnly"),'first note ready');
@@ -28,9 +28,9 @@ async function run(){
  await js("window.dispatchEvent(new Event('blur'))");
  await wait(async()=> (await boot()).project.notes.find(n=>n.id===second).html==='<p>TARGET SECOND</p>','undo persisted');
  await js("(()=>{const e=document.querySelector('#editor');e.innerHTML='<p>INDICATOR MARKER</p>';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));})()");
- assert.equal(await js("document.querySelector('.note-row.active .note-save-dot')?.dataset.status"),'pending');
+ assert.equal(await js("document.querySelector('.note-row.active')?.dataset.saveStatus"),'pending');
  await js("window.dispatchEvent(new Event('blur'))");
- await wait(()=>js("document.querySelector('.note-row.active .note-save-dot')?.dataset.status==='saved'"),'save indicator returns to saved');
+ await wait(()=>js("document.querySelector('.note-row.active')?.dataset.saveStatus==='saved'"),'save indicator returns to saved');
  assert.equal((await boot()).project.notes.find(n=>n.id===second).html,'<p>INDICATOR MARKER</p>');
  // A committed trash operation must not report failure due to sidecar cleanup.
  const {RecoveryStore}=require('../recovery'),recovery=new RecoveryStore(path.join(profile,'recovery'));
@@ -76,7 +76,7 @@ async function run(){
  // Test-only failure injection after exercising the real handler; no production changes.
  ipcMain.removeHandler('update-note');ipcMain.handle('update-note',()=>{throw Error('simulated disk full');});
  await js("(()=>{const e=document.querySelector('#editor');e.innerHTML='<p>RECOVERABLE INDICATOR FAILURE</p>';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));window.dispatchEvent(new Event('blur'));})()");
- await wait(()=>js("document.querySelector('.note-row.active .note-save-dot')?.dataset.status==='error'"),'failed save indicator');
+ await wait(()=>js("document.querySelector('.note-row.active')?.dataset.saveStatus==='error'"),'failed save indicator');
  const snapshot=(await boot()).project;
  assert.equal(snapshot.notes.find(n=>n.id===second).html,'<p>INDICATOR MARKER</p>');
  assert.equal(recovery.load(snapshot.path).notes[second].html,'<p>RECOVERABLE INDICATOR FAILURE</p>');

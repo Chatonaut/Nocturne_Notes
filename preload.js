@@ -1,5 +1,5 @@
 'use strict';
-const {contextBridge,ipcRenderer}=require('electron');
+const {contextBridge,ipcRenderer,webUtils}=require('electron');
 const cornerMode=(process.argv.find(x=>x.startsWith('--nocturne-corner-mode='))||'--nocturne-corner-mode=native').split('=')[1];
 if(process.platform==='win32'){
  window.addEventListener('DOMContentLoaded',()=>{
@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('nocturneNotes',Object.freeze({
  lockProject:()=>ipcRenderer.invoke('lock-project'),
  saveProject:()=>ipcRenderer.invoke('save-project'),
  saveAsProject:()=>ipcRenderer.invoke('save-project-as'),
+ optimizeProject:()=>ipcRenderer.invoke('optimize-project'),
  createNote:(folderId=null)=>ipcRenderer.invoke('create-note',folderId),
  updateNote:n=>ipcRenderer.invoke('update-note',n),
  updateNotes:notes=>ipcRenderer.invoke('update-notes',notes),
@@ -71,6 +72,7 @@ contextBridge.exposeInMainWorld('nocturneNotes',Object.freeze({
  deleteNote:id=>ipcRenderer.invoke('delete-note',id),
  duplicateNote:id=>ipcRenderer.invoke('duplicate-note',id),
  setNotePinned:(id,pinned)=>ipcRenderer.invoke('set-note-pinned',{id,pinned}),
+ setNoteReadOnly:(id,readOnly)=>ipcRenderer.invoke('set-note-read-only',{id,readOnly}),
 
  createFolder:name=>ipcRenderer.invoke('create-folder',name),
  renameFolder:(id,name)=>ipcRenderer.invoke('rename-folder',{id,name}),
@@ -91,6 +93,17 @@ contextBridge.exposeInMainWorld('nocturneNotes',Object.freeze({
  alwaysOnTop:value=>ipcRenderer.invoke('always-on-top',value),
  onEditHistory:fn=>ipcRenderer.on('app:edit-history',(_event,action)=>fn(action)),
  onStructureAction:fn=>ipcRenderer.on('app:editor-structure',(_event,value)=>fn(value)),
+ onEditorContext:fn=>ipcRenderer.on('app:editor-context',(_event,value)=>fn(value)),
+ editorClipboard:(action,suggestion)=>ipcRenderer.invoke('editor-clipboard',{action,suggestion}),
+ listAttachments:request=>ipcRenderer.invoke('attachment-list',request),
+ addAttachments:(request,files)=>ipcRenderer.invoke('attachment-add',{...request,
+  paths:files===undefined?undefined:files.map(file=>webUtils.getPathForFile(file))}),
+ openAttachment:request=>ipcRenderer.invoke('attachment-open',request),
+ saveAttachment:request=>ipcRenderer.invoke('attachment-save',request),
+ removeAttachment:request=>ipcRenderer.invoke('attachment-remove',request),
+ cancelAttachment:()=>ipcRenderer.invoke('attachment-cancel'),
+ onAttachmentProgress:fn=>ipcRenderer.on('app:attachment-progress',(_event,value)=>fn(value)),
+ onAttachmentCleanup:fn=>ipcRenderer.on('app:attachment-cleanup',()=>fn()),
  reorderNotes:ids=>ipcRenderer.invoke('reorder-notes',ids),
  setSidebarCollapsed:v=>ipcRenderer.invoke('set-sidebar',v),
  exportNote:(id,format,confirmPlaintext=false)=>ipcRenderer.invoke('export-note',{id,format,confirmPlaintext}),

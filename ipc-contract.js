@@ -3,17 +3,31 @@
 /** @typedef {import('./types/contracts').NotePayload} NotePayload */
 /** @typedef {import('./types/contracts').SettingsPatch} SettingsPatch */
 const MAX_HTML=5_000_000,MAX_TITLE=250;
+const MAX_BATCH_UNITS=32*1024*1024,MAX_BATCH_NOTES=10_000;
 /** @param {unknown} v @returns {v is Record<string,unknown>} */
 function object(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
 /** @param {unknown} v @returns {v is string} */
 function id(v){return typeof v==='string'&&v.length>0&&v.length<=250&&!/[\u0000-\u001f]/.test(v);}
 /** @param {unknown} v @returns {v is NotePayload} */
-function note(v){return object(v)&&id(v.id)&&typeof v.title==='string'&&v.title.length<=MAX_TITLE&&typeof v.html==='string'&&v.html.length<=MAX_HTML;}
+function note(v){return object(v)&&id(v.id)&&typeof v.title==='string'&&v.title.length<=MAX_TITLE&&typeof v.html==='string'&&v.html.length<=MAX_HTML&&
+ (v.editGeneration===undefined||typeof v.editGeneration==='number'&&Number.isSafeInteger(v.editGeneration)&&v.editGeneration>=0);}
+/** @param {unknown} v @param {number} [units] @param {number} [maxNotes] @returns {v is NotePayload[]} */
+function noteBatch(v,units=MAX_BATCH_UNITS,maxNotes=MAX_BATCH_NOTES){
+ if(!Array.isArray(v)||!v.length||v.length>maxNotes)return false;
+ const ids=new Set();
+ for(const entry of v){
+  if(!note(entry)||ids.has(entry.id))return false;
+  units-=entry.id.length+entry.title.length+entry.html.length;
+  if(units<0)return false;
+  ids.add(entry.id);
+ }
+ return true;
+}
 /** @param {unknown} v @returns {v is SettingsPatch} */
 function settings(v){
  if(!object(v))return false;
  for(const [k,x] of Object.entries(v)){
-  if(['minimizeToTray','restoreLastProject','showNoteTitle','showFolderCounts','formatToolbarEnabled','saveIndicatorsEnabled','spellcheckEnabled','wordCount','autoLink','idleLock','lockScreen','showShortcut','captureShortcut','backupEnabled','backupChangedOnly'].includes(k)){if(typeof x!=='boolean')return false;}
+  if(['minimizeToTray','restoreLastProject','showNoteTitle','showFolderCounts','attachmentButton','formatToolbarEnabled','saveIndicatorsEnabled','spellcheckEnabled','wordCount','autoLink','idleLock','lockScreen','showShortcut','captureShortcut','backupEnabled','backupChangedOnly'].includes(k)){if(typeof x!=='boolean')return false;}
   else if(['fontSize','titleSize','lineHeight','autosaveMs','sidebarWidth','idleMinutes','backupHours','backupRetention'].includes(k)){if(typeof x!=='number'||!Number.isFinite(x))return false;}
   else if(k==='showAccelerator'||k==='captureAccelerator'){if(typeof x!=='string'||!/^(?:(?:Ctrl|Alt|Shift)\+){1,3}[A-Z0-9]$/i.test(x))return false;}
   else if(k==='updateMode'){if(x!=='off'&&x!=='launch'&&x!=='daily')return false;}
@@ -33,6 +47,18 @@ function valid(channel,value){
  switch(channel){
   case 'update-note':case 'save-recovery-draft':return note(value);
   case 'set-note-pinned':return object(value)&&id(value.id)&&typeof value.pinned==='boolean';
+  case 'set-note-read-only':return object(value)&&id(value.id)&&typeof value.readOnly==='boolean';
+  case 'editor-clipboard':return object(value)&&(
+   typeof value.action==='string'&&['cut','copy','paste'].includes(value.action)&&value.suggestion===undefined||
+   value.action==='spelling'&&typeof value.suggestion==='string'&&value.suggestion.length>0&&value.suggestion.length<=120);
+  case 'attachment-list':return object(value)&&id(value.project)&&id(value.session)&&id(value.note);
+  case 'attachment-add':return object(value)&&id(value.project)&&id(value.session)&&id(value.note)&&
+   (value.paths===undefined||Array.isArray(value.paths)&&value.paths.length>0&&value.paths.length<=128&&
+    value.paths.every(p=>typeof p==='string'&&p.length>0&&p.length<=32767&&!p.includes('\u0000')));
+  case 'attachment-open':case 'attachment-save':case 'attachment-remove':
+   return object(value)&&id(value.project)&&id(value.session)&&id(value.note)&&id(value.file)&&
+    (value.confirmPlaintext===undefined||typeof value.confirmPlaintext==='boolean');
+  case 'attachment-cancel':case 'optimize-project':return value===undefined;
 
   case 'create-tags':return Array.isArray(value)&&value.length>=1&&value.length<=20&&value.every(name=>typeof name==='string'&&name.length>0&&name.length<=256&&!/[\u0000-\u001f]/.test(name));
   case 'create-folder':case 'create-tag':return typeof value==='string'&&value.length>0&&value.length<=256&&!/[\u0000-\u001f]/.test(value);
@@ -44,11 +70,11 @@ function valid(channel,value){
   case 'move-note':return object(value)&&id(value.id)&&(value.folderId===null||id(value.folderId));
   case 'set-sort':return object(value)&&typeof value.mode==='string'&&['manual','title','created','updated'].includes(value.mode)&&typeof value.direction==='string'&&['asc','desc'].includes(value.direction);
   case 'draft-decision':return object(value)&&id(value.token)&&['save','discard','cancel'].some(x=>x===value.choice);
-  case 'update-notes':return Array.isArray(value)&&value.length>0&&value.every(note)&&new Set(value.map(n=>n.id)).size===value.length;
+  case 'update-notes':return noteBatch(value);
   case 'update-settings':return settings(value);
   case 'select-note':case 'delete-note':case 'duplicate-note':case 'restore-trash':return id(value);
   case 'purge-trash':return value===null||id(value);
-  case 'reorder-notes':return Array.isArray(value)&&value.every(id)&&new Set(value).size===value.length;
+  case 'reorder-notes':return Array.isArray(value)&&value.length<=MAX_BATCH_NOTES&&value.every(id)&&new Set(value).size===value.length;
   case 'open-recent':return typeof value==='string'&&value.length>0&&value.length<=32767&&!value.includes('\0');
   case 'always-on-top':return value===undefined||typeof value==='boolean';
   case 'set-sidebar':return typeof value==='boolean';
@@ -82,4 +108,4 @@ function sameLocalFileURL(actual,expected){
  });
  return normalize(actual)===normalize(expected);
 }
-module.exports={valid,note,id,settings,MAX_TITLE,MAX_HTML,sameLocalFileURL};
+module.exports={valid,note,noteBatch,id,settings,MAX_TITLE,MAX_HTML,sameLocalFileURL};

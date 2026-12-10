@@ -1,7 +1,7 @@
-# Handover for a new maintenance chat
+# Handover for a new chat
 
-Start with [the documentation index](00_START_HERE.md), [the release notes](../../RELEASE_NOTES.md), [architecture](04_ARCHITECTURE.md) and [Windows verification](06_BUILD_GITHUB.md). Confirm the current `main`, latest stable tag and Actions results. Inspect the relevant source and tests before editing. Preserve application behavior, project files, profiles and published releases. Use a separate branch for changes and synthetic data for testing. No releases or destructive cleanup without the owner's authorization. Maintain both English and Russian documentation.
+Start with the [index](00_START_HERE.md), [user guide](USER_GUIDE.md), [.ns format](05_NS_FORMAT.md), and [Windows checks](06_BUILD_GITHUB.md). Verify the current SHA, tags, and actual [Actions results](https://github.com/Chatonaut/Nocturne_Notes/actions). Test changes with synthetic projects and preserve the security and compatibility contracts.
 
-The shipping application uses the 3.0 project format. Older files must retain their original application and backups. Exercise both Setup and Portable on Windows for relevant changes; the installer smoke requires a disposable runner. Record exact commits, workflow results, test limits and outstanding manual checks. Public documentation must remain usable independently of private development history.
+Version 3.1 uses schema 5. Create a verified copy of a 3.0 project at a new path and preserve the original and its password protection. Setup and Portable use separate profiles, `%APPDATA%\Nocturne Notes` and `%APPDATA%\Nocturne Notes Portable`. Attachments live in the .ns project and original files are extracted on demand. Optimize runs VACUUM and saves the project.
 
-See the [release status](08_WORK_PLAN.md) for the 3.0 build record and the [benchmark report](../benchmarks/3.0.md) for the measurement setup and raw results.
+Regular CI verifies Portable. Build Setup through the authorized release path on Windows Actions. Record runs and verified files in the [release status](08_WORK_PLAN.md). Maintain the English and Russian documentation.

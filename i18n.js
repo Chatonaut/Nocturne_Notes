@@ -30,6 +30,9 @@
   "Некорректный пакет импорта":"Invalid import batch",
   "Некорректная заметка TXT":"Invalid TXT note",
   "Превышен размер HTML":"HTML limit",
+  "Превышен лимит элементов HTML":"HTML node limit",
+  "Превышена глубина вложенности HTML":"HTML nesting limit",
+  "Некорректная структура элементов таблицы":"Invalid table structure",
   "Некорректный черновик быстрой заметки":"Invalid capture draft",
   "Конфликт версий черновика":"Capture revision conflict",
   "Устаревший черновик быстрой заметки":"Stale capture draft",
@@ -336,6 +339,50 @@
   "Нельзя заменить проект с несколькими жесткими ссылками": "Cannot replace a project with multiple hard links",
   "Не удалось определить идентификатор файла проекта": "Could not identify the project file",
   "Файл проекта изменился": "The project file has changed",
+  "Не удалось открыть проект": "Could not open the project",
+  "Не удалось запустить приложение": "Could not start the app",
+  "Не удалось зарегистрировать горячую клавишу: ": "Could not register shortcut: ",
+  "Нет места для сохранения файла": "There is not enough space to save the file",
+  "Нет доступа к файлу": "Access to the file was denied",
+  "Это расположение не поддерживает безопасное создание файла проекта": "This location does not support safe creation of a project file",
+  "Название папки содержит недопустимые символы": "The folder name contains invalid characters",
+  "Название тега содержит недопустимые символы": "The tag name contains invalid characters",
+  "Некорректное название папки": "Invalid folder name",
+  "Некорректное название тега": "Invalid tag name",
+  "Пустая заметка": "Empty note",
+  "Слишком много данных для одной операции": "Too much data for one operation",
+  "Только чтение": "Read-only",
+  "Изменение": "Edit",
+  "Заметка доступна только для чтения": "This note is read-only",
+  "Режим редактирования заметки изменился": "The note’s editing mode changed",
+  "Пропущены совпадения в заметках только для чтения: ": "Matches skipped in read-only notes: ",
+  "Откройте копию проекта в формате 3.1": "Open a copy of the project in 3.1 format",
+  "Копия проекта для Nocturne Notes 3.1.0": "Project copy for Nocturne Notes 3.1.0",
+  "Создать копию": "Create copy",
+  "Для этого проекта нужна копия в формате 3.1.": "This project needs a copy in 3.1 format.",
+  "Исходный файл останется доступен в 3.0. Копия откроется в 3.1 с тем же паролем, если он был установлен.": "The original will remain usable in 3.0. The copy opens in 3.1 with the same password, if one was set.",
+  "Исходный файл останется без изменений. Копия сохранит прежний пароль.": "The original stays unchanged. The copy keeps the existing password.",
+  "Прикрепить файлы": "Attach files",
+  "Сохранить вложение": "Save attachment",
+  "Вложения": "Attachments",
+  "Оптимизировать": "Optimize",
+  "Вложение защищенного проекта": "Attachment from an encrypted project",
+  "Внешняя копия файла не будет зашифрована. Приложение не может управлять внешними программами.": "The external copy will be unencrypted. Nocturne Notes cannot control external apps.",
+  "Этот файл уже прикреплен к заметке": "This file is already attached to the note",
+  "Операция с вложением отменена": "Attachment operation cancelled",
+  "Контрольная сумма вложения не совпадает": "Attachment verification failed",
+  "Этот файл нельзя прикрепить или сохранить по указанному пути": "This file cannot be attached or saved at the selected location",
+  "Файл изменился во время чтения": "The file changed during reading",
+  "Размер вложения превышает 100 Мб": "The attachment is larger than 100 Mb",
+  "В проекте исчерпана квота вложений": "The project has reached its attachment quota",
+  "Вложение не найдено": "Attachment not found",
+  "Выберите до 128 файлов за один раз": "Select up to 128 files at a time",
+  "Этот тип файла доступен для сохранения": "Use Save as for this file type",
+  "Не удалось открыть вложение": "Could not open the attachment",
+  "Для оптимизации проекта недостаточно свободного места": "There is not enough disk space to optimize the project",
+  "Сначала сохраните проект": "Save the project first",
+  "Проверка структуры проекта не пройдена": "Project structure verification failed",
+  "Операция с проектом отменена": "Project operation cancelled",
   "Нельзя перезаписать существующий проект": "Cannot overwrite an existing project",
   "Приложение": "Application",
   "Сворачивать в трей при закрытии": "Minimize to tray on close",
@@ -346,14 +393,32 @@
   "Показать или скрыть список заметок · Ctrl+\\\\": "Toggle note list · Ctrl+\\"
 });
  function text(language,key){return language==='en'&&Object.hasOwn(EN,key)?EN[key]:key;}
- function errorText(language,message){
-  const raw=String(message||'').replace(/\u0451/g,'е').replace(/\u0401/g,'Е').replace('Логическая проверка recovery не пройдена','Проверка данных восстановления не пройдена');
-  if(Object.hasOwn(EN,raw))return text(language,raw);
-  if(language==='ru'){const key=Object.keys(EN).find(k=>EN[k]===raw);if(key)return key;}
-  // Electron adds the IPC wrapper; translate the known application error only.
-  const match=raw.match(/^Error invoking remote method '[^']+': Error: (.*)$/s);
-  if(match&&(Object.hasOwn(EN,match[1])||Object.values(EN).includes(match[1])))return errorText(language,match[1]);
-  return raw;
+ const errorCodes={ENOSPC:'Нет места для сохранения файла',SQLITE_FULL:'Нет места для сохранения файла',EACCES:'Нет доступа к файлу',EPERM:'Нет доступа к файлу',EBUSY:'Проект уже открыт или заблокирован',SQLITE_BUSY:'Проект уже открыт или заблокирован',SQLITE_LOCKED:'Проект уже открыт или заблокирован',ENOENT:'Файл проекта не найден',EEXIST:'Файл проекта уже существует'};
+ const attachmentErrors={ATTACHMENT_CANCELLED:'Операция с вложением отменена',ATTACHMENT_CORRUPT:'Контрольная сумма вложения не совпадает',
+  ATTACHMENT_INVALID_FILE:'Этот файл нельзя прикрепить или сохранить по указанному пути',ATTACHMENT_CHANGED:'Файл изменился во время чтения',
+  ATTACHMENT_FILE_LIMIT:'Размер вложения превышает 100 Мб',ATTACHMENT_QUOTA:'В проекте исчерпана квота вложений',
+  ATTACHMENT_NOT_FOUND:'Вложение не найдено',ATTACHMENT_SAVE_ONLY:'Этот тип файла доступен для сохранения',ATTACHMENT_OPEN_FAILED:'Не удалось открыть вложение'};
+ const russianByEnglish=new Map(Object.entries(EN).map(([ru,en])=>[en,ru]));
+ function errorText(language,error){
+  const code=error?.code;
+  let raw=String(error?.message??error??'').replace(/\u0451/g,'е').replace(/\u0401/g,'Е').replace('Логическая проверка recovery не пройдена','Проверка данных восстановления не пройдена');
+  // Strip Electron's envelope before looking up a vetted message.
+  let inner;
+  while((inner=/^Error invoking remote method '[^'\r\n]+': (?:[A-Za-z]*Error: )?(.*)$/s.exec(raw)))raw=inner[1];
+  if(raw==='database or disk is full')return text(language,errorCodes.ENOSPC);
+  if(raw==='database is locked'||raw==='database table is locked')return text(language,errorCodes.EBUSY);
+  const key=Object.hasOwn(EN,raw)?raw:russianByEnglish.get(raw)??(Object.hasOwn(attachmentErrors,raw)?attachmentErrors[raw]:null);
+  if(key)return text(language,key);
+  const shortcut=/^(?:Не удалось зарегистрировать горячую клавишу: |Could not register shortcut: )((?:(?:Ctrl|Alt|Shift)\+){1,3}[A-Z0-9])$/i.exec(raw);
+  if(shortcut)return text(language,'Не удалось зарегистрировать горячую клавишу: ')+shortcut[1];
+  const name=/^Название (папки|тега) должно содержать от 1 до (20|50) символов$/.exec(raw);
+  const enName=/^The (folder|tag) name must contain 1 to (20|50) characters$/.exec(raw);
+  if(name||enName){
+   const kind=name?.[1]??(enName[1]==='folder'?'папки':'тега'),limit=(name||enName)[2];
+   return language==='ru'?`Название ${kind} должно содержать от 1 до ${limit} символов`:
+    `The ${kind==='папки'?'folder':'tag'} name must contain 1 to ${limit} characters`;
+  }
+  return text(language,Object.hasOwn(errorCodes,code)?errorCodes[code]:'Не удалось выполнить действие');
  }
  function locale(language){return language==='ru'?'ru-RU':'en-US';}
  const api={EN,text,errorText,locale};

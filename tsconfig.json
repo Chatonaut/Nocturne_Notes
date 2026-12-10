@@ -14,6 +14,7 @@
   },
   "include": [
     "ipc-contract.js",
+    "project-files.js",
     "types/contracts.d.ts",
     "corner-resize.js",
     "window-shape.js"

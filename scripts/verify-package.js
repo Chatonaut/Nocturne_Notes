@@ -4,6 +4,7 @@ const pkg=require('../package.json');
 const entries=asar.listPackage(path.join(__dirname,'../dist/win-unpacked/resources/app.asar')).map(s=>s.split(String.fromCharCode(92)).join('/').replace(/^\/+/,''));
 const approved=pkg.build.files.filter(s=>!s.includes('*'));
 assert.ok(!entries.includes('storage.js'),'Only current project storage may be packaged');
+assert.ok(!entries.some(file=>file.startsWith('reference/')),'Legacy test fixtures must not be packaged');
 for(const f of approved)assert.ok(entries.includes(f),'Missing '+f);
 for(const dep of ['parse5','entities'])assert.ok(entries.includes('node_modules/'+dep+'/package.json'),'Missing dependency '+dep);
 const dirs=new Set(approved.flatMap(f=>{const p=f.split('/');p.pop();return p.map((_,i)=>p.slice(0,i+1).join('/'));}));

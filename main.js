@@ -3,18 +3,25 @@ const {app,BrowserWindow,ipcMain,dialog,shell,Menu,Tray,nativeImage,nativeTheme,
 // Packaged diagnostic is intentionally isolated from normal profile initialization.
 // It cannot execute external JS or access a user-selected project.
 if(app.isPackaged&&process.argv.includes('--nocturne-verify-native')){
- try{require('./cipher-db').verifyNativeRuntime();app.exit(0);}
- catch(e){console.error('Packaged native verification failed:',e.message);app.exit(1);}
+ Promise.resolve().then(async()=>{
+  await app.whenReady();
+  require('./cipher-db').verifyNativeRuntime();
+  await require('./project-maintenance').verifyMaintenanceRuntime();
+ }).then(()=>app.exit(0),e=>{console.error('Packaged native verification failed:',e.message);app.exit(1);});
 }else{
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const services=require('./v3-services');
+const attachments=require('./attachments');
+const attachmentFiles=require('./attachment-files');
+const {runMaintenance,sameIdentity}=require('./project-maintenance');
 const {performance}=require('node:perf_hooks');
+const appVersion=require('./package.json').version;
 const processStartedAt=performance.now();
 let backendReadyAt=0;
 let firstWindowCreatedAt=0;
-const {exists,encryptedFile,sameFile,assertReplaceable,publishCopy}=require('./project-files');
+const {exists,encryptedFile,sameFile,assertReplaceable,publishCopy,withProjectTemp,withProjectTempAsync}=require('./project-files');
 const {newProjectV3,ProjectStoreV3}=require('./storage-v3');
 // Open supported projects without modifying files in a foreign format.
 const openProjectStore=(file,password)=>new ProjectStoreV3(file,password);
@@ -28,8 +35,15 @@ const {roundWindowRegion}=require('./window-shape');
 const {cornerResizeBounds}=require('./corner-resize');
 let win=null, store=null, prefs={}, prefsPath='', closeApproved=false, recovery=null;
 let tray=null,trayMenu=null,quitRequested=false,closePending=false,rendererReady=false,activateAfterClose=false;
+let rendererGeneration=0,recoveringRenderer=false;
 let lockedPath=null,pendingUnlock=null,pendingExternal=null,pendingDraftDecision=null,transitionBusy=false;
-let captureWindow=null,captureSession=null,autoLock=null,lockReceipt=null,lockInProgress=false,importJob=null,lastBackupRequest=0,lastUpdateCheck=0,latestUpdate=null,serviceTimer=null,lockIdleTimer=null;
+let attachmentJob=null,maintenanceJob=null;
+let attachmentSession=crypto.randomUUID();
+let startupOpenError=null;
+let captureWindow=null,captureSession=null,autoLock=null,lockReceipt=null,lockInProgress=false,lastBackupRequest=0,lastUpdateCheck=0,latestUpdate=null,serviceTimer=null,lockIdleTimer=null;
+/** @typedef {{owner:ProjectStoreV3, token:string, phase:'picker'|'preview'|'running', cancelled:boolean, plan?:import('./v3-services').ImportPlan}} ImportJob */
+/** @type {ImportJob|null} */
+let importJob=null;
 let lastUserActivityAt=Date.now();
 const isWin=process.platform==='win32';
 // Installed editions share one dedicated profile; Portable remains isolated.
@@ -37,7 +51,7 @@ const isWin=process.platform==='win32';
  // Managed temporary drafts have an explicit lifecycle.
  const isPortable=app.isPackaged&&!!process.env.PORTABLE_EXECUTABLE_FILE;
  if(app.isPackaged){
-  const profile=path.join(app.getPath('appData'),isPortable?'Nocturne Notes 3.0 Experimental Portable':'Nocturne Notes 3.0 Experimental');
+  const profile=path.join(app.getPath('appData'),isPortable?'Nocturne Notes Portable':'Nocturne Notes');
   fs.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
  }
 // CI-only startup trace. Fixed file in the existing profile, no command,
@@ -90,6 +104,7 @@ function toggleMaximize(){
 const {safeSettings}=require('./settings');
 const {text:translate,errorText}=require('./i18n');
 const t=key=>translate(prefs?.settings?.language||'en',key);
+const localError=error=>errorText(prefs?.settings?.language||'en',error);
 function readPrefs(){
  prefsPath=path.join(app.getPath('userData'),'preferences.json');
  prefs=services.readPreferences(prefsPath);
@@ -99,7 +114,10 @@ function readPrefs(){
 }
 function writePrefs(){
  const dir=path.dirname(prefsPath);fs.mkdirSync(dir,{recursive:true});
- const tmp=prefsPath+'.tmp';fs.writeFileSync(tmp,JSON.stringify(prefs,null,2),{encoding:'utf8',flush:true});fs.renameSync(tmp,prefsPath);
+ withProjectTemp(prefsPath,tmp=>{
+  fs.writeFileSync(tmp,JSON.stringify(prefs,null,2),{encoding:'utf8',flag:'wx',flush:true});
+  fs.renameSync(tmp,prefsPath);
+ });
 }
 function ensureProject(){if(!store)throw new Error('Нет открытого проекта');}
 function ensureV3(){ensureProject();if(store.formatVersion!==3)throw new Error('Эта функция доступна только в проектах Nocturne Notes 3.0');}
@@ -110,7 +128,7 @@ function projectData(snapshot){
  snapshot??=store.snapshot(projectLocale());
  const isDraft=isDraftPath(store.path);
  // The internal UUID remains on disk for crash-safe recovery but is never UI text.
- return {...snapshot,name:isDraft?t("Новый проект"):snapshot.name,isDraft};
+ return {...snapshot,name:isDraft?t("Новый проект"):snapshot.name,isDraft,attachmentSession};
 }
 const draftDirectory=()=>path.join(app.getPath('userData'),'drafts');
 function isDraftPath(filePath){return isManagedDraft(draftDirectory(),filePath);}
@@ -123,7 +141,7 @@ function currentPath(){return store?.path||lockedPath;}
 function draftHasData(){
  const file=currentPath();if(!isDraftPath(file))return false;
  if(!store||store.encrypted)return true;
- const defaultTitles=['Новая заметка','Без названия','New note','New Note','Untitled',t('Новая заметка'),t('Без названия')];
+ const defaultTitles=['','Новая заметка','Без названия','New note','New Note','Untitled',t('Новая заметка'),t('Без названия')];
  return store.draftHasData(defaultTitles);
 }
 function finishDraftDecision(choice){
@@ -185,7 +203,8 @@ function changeProject(filePath,password=null){
   remember(filePath);
   try{old?.close();}catch(error){Object.assign(prefs,previous);writePrefs();throw error;}
  }catch(error){Object.assign(prefs,previous);next.close();throw error;}
- store=next;lockedPath=null;pendingUnlock=null;
+ store=next;lockedPath=null;pendingUnlock=null;attachmentSession=crypto.randomUUID();
+ if(old&&!attachmentFiles.cleanupOpened())notifyMain('app:attachment-cleanup');
  if(isDraftPath(oldPath)&&!sameFile(oldPath,filePath))cleanupDrafts({only:oldPath});
  return projectData();
 }
@@ -196,7 +215,25 @@ function requestOpen(file){
   const token=crypto.randomUUID();pendingUnlock={token,file};
   return unlockRequest(pendingUnlock);
  }
- return changeProject(file);
+ return openWithMigration(file);
+}
+async function openWithMigration(file,password=null,unlock=null){
+ try{return changeProject(file,password);}
+ catch(error){if(error.code!=='ERR_NOCTURNE_MIGRATION_REQUIRED')throw error;}
+ const generation=rendererGeneration;
+ const cancelled=()=>rendererGeneration!==generation||autoLock||unlock&&pendingUnlock!==unlock;
+ const allow=await dialog.showMessageBox(win,{type:'info',title:t('Копия проекта для Nocturne Notes 3.1.0'),
+  message:t('Для этого проекта нужна копия в формате 3.1.'),detail:t('Исходный файл останется без изменений. Копия сохранит прежний пароль.'),
+  buttons:[t('Отмена'),t('Создать копию')],defaultId:1,cancelId:0});
+ if(allow.response!==1||cancelled())return null;
+ const chosen=await dialog.showSaveDialog(win,{title:t('Копия проекта для Nocturne Notes 3.1.0'),defaultPath:path.join(path.dirname(file),path.basename(file,'.ns')+' (3.1).ns'),filters:[{name:t('Проект Nocturne Notes'),extensions:['ns']}]});
+ if(chosen.canceled||cancelled())return null;
+ const target=/\.ns$/i.test(chosen.filePath)?chosen.filePath:chosen.filePath+'.ns';
+ if(withinDraftDirectory(draftDirectory(),target)||exists(target))throw new Error('Выберите другое имя файла');
+ const original=new ProjectStoreV3(file,password,{migrationSource:true});
+ try{original.migrateTo(target,copy=>recovery.restore(copy,file));}
+ finally{original.close();}
+ return changeProject(target,password);
 }
 function unlockRequest({token,file}){return {passwordRequired:true,token,name:isDraftPath(file)?t('Новый проект'):path.basename(file)};}
 function lockedRequest(){
@@ -204,7 +241,7 @@ function lockedRequest(){
  // Repeated bootstrap reads must not invalidate an in-progress challenge.
  // A different pending target belongs to an explicit Open, not this bootstrap.
  if(pendingUnlock)return pendingUnlock.file===lockedPath?unlockRequest(pendingUnlock):null;
- return requestOpen(lockedPath);
+ pendingUnlock={token:crypto.randomUUID(),file:lockedPath};return unlockRequest(pendingUnlock);
 }
 function clearPending(token){if(pendingUnlock?.token===token)pendingUnlock=null;}
 function keyBytes(value){return Buffer.from(value,'utf8');}
@@ -213,39 +250,43 @@ function cleanupDeletedRecovery(id){
  // must not make the renderer believe that deletion failed.
  if(!store.encrypted){try{recovery.remove(store.path,id);}catch(e){console.warn('Recovery cleanup failed:',e.message);}}
 }
-function changeProtection(password){
+async function changeProtection(password){
  if(autoLock||importJob||captureWindow)throw Error('Project is busy');
  ensureProject();
- const old=store,source=old.path,tmp=source+'.'+crypto.randomUUID()+'.tmp';
+ const old=store,source=old.path;
  // Replacing a hard-linked file leaves the original bytes at its other names.
- assertReplaceable(source,false); // the open database may still own its journal
- let prior=old.password?Buffer.from(old.password):null;
- try{
+ const expected=assertReplaceable(source,false); // the open database may still own its journal
+ if(!expected)throw new Error('Файл проекта изменился');
+ const prior=old.password?Buffer.from(old.password):null;
+ try{return await withProjectTempAsync(source,async tmp=>{
+  if(store!==old||autoLock)throw Error('Операция с проектом отменена');
   // Any pending recovery must be included in the verified destination.
   recovery.restore(old);
-  old.makeCopy(tmp,password);
+  await makeStagedCopy(old,tmp,password);
   recovery.clearProject(source); // never keep an old plaintext recovery sidecar
-  old.close();store=null;
-  try{publishCopy(tmp,source,true);}
-  catch(e){store=openProjectStore(source,prior);throw e;}
+  store.close();store=null;
+  try{publishCopy(tmp,source,expected);}
+  catch(e){
+   try{store=openProjectStore(source,prior);}catch{lockedPath=prior?source:null;}
+   throw e;
+  }
   try{store=openProjectStore(source,password);}
   catch(e){
    // The complete destination was reopened and verified before replacement.
    // Preserve it; do not guess or roll back by recreating plaintext.
    lockedPath=password?source:null;throw e;
   }
-  lockedPath=null;pendingUnlock=null;remember(source);return projectData();
- }finally{prior?.fill(0);if(exists(tmp))fs.unlinkSync(tmp);}
+  lockedPath=null;pendingUnlock=null;attachmentSession=crypto.randomUUID();attachmentFiles.cleanupOpened();remember(source);return projectData();
+ });}finally{prior?.fill(0);}
 }
 function launchFile(argv,cwd=process.cwd()){
- for(const arg of argv){if(typeof arg!=='string'||!arg.toLowerCase().endsWith('.ns'))continue;
-  try{const file=path.resolve(cwd,arg);if(fs.statSync(file).isFile())return file;}catch{}
- }return null;
+ const arg=argv.find(value=>typeof value==='string'&&value.toLowerCase().endsWith('.ns'));
+ return arg?path.resolve(cwd,arg):null;
 }
 function createDraft(){
  const file=path.join(draftDirectory(),`draft-${crypto.randomUUID()}.ns`);
  safeDirectory(draftDirectory());
- newProjectV3(file,[{title:t("Новая заметка"),html:'<p></p>'}]);
+ newProjectV3(file,[{title:'',html:'<p></p>'}]);
  return changeProject(file);
 }
 function initProject(){
@@ -254,7 +295,7 @@ function initProject(){
  // restore-last-project is disabled; a CLI open is deferred until recovery.
  safeDirectory(draftDirectory());
  const crashed=isDraftPath(prefs.activeDraft)&&exists(prefs.activeDraft)?prefs.activeDraft:null;
- // Preserve any orphaned experimental drafts; never bulk-delete at startup.
+ // Preserve any orphaned drafts at startup.
  if(crashed){
   try{
    const st=fs.lstatSync(crashed);
@@ -264,8 +305,11 @@ function initProject(){
    return changeProject(crashed);
   }catch(cause){throw new Error(t('Не удалось восстановить черновик'),{cause});}
  }
- const candidates=[cli,...(prefs.settings.restoreLastProject?[prefs.lastProject]:[])].filter(p=>p&&!isDraftPath(p));
- for(const p of candidates){try{if(exists(p)){if(encryptedFile(p)){lockedPath=p;return projectData();}return changeProject(p);}}catch(err){console.error('Could not open project',err.message)}}
+ const candidate=cli||(prefs.settings.restoreLastProject?prefs.lastProject:null);
+ if(candidate&&!isDraftPath(candidate)){
+  try{if(encryptedFile(candidate)){lockedPath=candidate;return projectData();}return changeProject(candidate);}
+  catch(error){if(error.code==='ERR_NOCTURNE_MIGRATION_REQUIRED')pendingExternal=candidate;else startupOpenError=localError(error);}
+ }
  return createDraft();
 }
 function configureSpellchecker(){
@@ -280,9 +324,21 @@ function configureSpellchecker(){
   }
  }catch(e){console.warn('Spellchecker not available:',e.message)}
 }
+let editorSuggestions=[];
 function installTextContextMenu(){
  win.webContents.on('context-menu',(_event,params)=>{
-  if(!params.isEditable)return;
+  editorSuggestions=[];
+  if(params.isEditable&&params.formControlType==='none'){
+   const can=params.editFlags||{};
+   editorSuggestions=prefs.settings.spellcheckEnabled?(params.dictionarySuggestions||[]).slice(0,6).filter(word=>word.length<=120):[];
+   win.webContents.send('app:editor-context',{x:params.x,y:params.y,keyboard:params.menuSourceType==='keyboard',
+    cut:!!can.canCut,copy:!!can.canCopy,paste:!!can.canPaste,misspelled:!!params.misspelledWord,suggestions:editorSuggestions});
+   return;
+  }
+  if(!params.isEditable){
+   if(params.selectionText&&params.editFlags?.canCopy)Menu.buildFromTemplate([{label:t('Копировать'),role:'copy'}]).popup({window:win});
+   return;
+  }
   const items=[];
   if(prefs.settings.spellcheckEnabled&&params.misspelledWord){
    for(const word of (params.dictionarySuggestions||[]).slice(0,6))items.push({label:word,click:()=>win.webContents.replaceMisspelling(word)});
@@ -497,16 +553,12 @@ function makeWindow(){
   win.webContents.on('preload-error',(_event,_preloadPath,error)=>startupTrace('preload-error',{message:String(error?.message||error).slice(0,500)}));
   win.webContents.on('render-process-gone',(_event,details)=>startupTrace('render-process-gone',{reason:details.reason,exitCode:details.exitCode}));
   win.webContents.on('did-finish-load',()=>startupTrace('did-finish-load'));
-  win.webContents.on('console-message',(_event,details)=>{
-   if(details&&typeof details==='object'&&['error','warning'].includes(details.level))
-    startupTrace('renderer-console',{level:details.level,message:String(details.message).slice(0,500)});
-  });
  }
  startupTrace('window-created');
  win.webContents.on('did-fail-load',(_event,code,description,url,isMainFrame)=>{
   if(isMainFrame && code!==-3){
    startupTrace('did-fail-load',{code,description});
-   dialog.showErrorBox('Nocturne Notes',t('Не удалось загрузить интерфейс: ')+description);
+   dialog.showErrorBox('Nocturne Notes',t('Не удалось загрузить интерфейс: ').trim());
    closeApproved=true;win.destroy();
   }
  });
@@ -515,7 +567,7 @@ function makeWindow(){
  // acrylic rectangle before the application interface exists.
  win.loadFile(path.join(__dirname,'index.html')).catch(error=>{
   startupTrace('load-file-error',{message:String(error.message).slice(0,500)});
-  dialog.showErrorBox('Nocturne Notes',t('Ошибка загрузки приложения: ')+errorText(prefs.settings.language,error.message));
+  dialog.showErrorBox('Nocturne Notes',t('Ошибка загрузки приложения: ')+localError(error));
  });
  const firstFrameDeadline=setTimeout(()=>{
   if(win&&!win.isDestroyed()&&!rendererReady){
@@ -543,23 +595,53 @@ function makeWindow(){
    dialog.showErrorBox('Nocturne Notes',t('Не удалось сохранить настройки'));
   }
  });
- win.webContents.on('render-process-gone',()=>{finishDraftDecision('cancel');pendingUnlock=null;});
- win.webContents.on('did-start-navigation',(_event,_url,sameDocument,isMainFrame)=>{if(isMainFrame&&!sameDocument){finishDraftDecision('cancel');pendingUnlock=null;}});
+ const ownerWindow=win;
+ win.webContents.on('render-process-gone',()=>void recoverRenderer(ownerWindow));
+ win.webContents.on('did-start-navigation',(_event,_url,sameDocument,isMainFrame)=>{
+  if(isMainFrame&&!sameDocument){rendererGeneration++;rendererReady=false;closePending=false;finishDraftDecision('cancel');pendingUnlock=null;}
+ });
  win.on('closed',()=>{finishDraftDecision('cancel');stopCornerDrag();destroyTray();win=null;rendererReady=false;closePending=false;});
+}
+async function recoverRenderer(ownerWindow){
+ if(win!==ownerWindow||ownerWindow.isDestroyed())return;
+ hideMainWindow();
+ if(recoveringRenderer){closeApproved=true;ownerWindow.destroy();return;}
+ recoveringRenderer=true;rendererGeneration++;rendererReady=false;closePending=false;quitRequested=false;activateAfterClose=false;
+ finishDraftDecision('cancel');pendingUnlock=null;lockReceipt=null;cancelImport();
+ try{
+  await cancelAttachmentJob(true);
+  await waitForMaintenance();
+  attachmentFiles.cleanupOpened();
+  const owner=store;
+  // The crashed renderer cannot acknowledge a save or a lock. Keep only
+  // changes already handed to main and conceal protected data before reload.
+  if(owner?.encrypted){
+   const captured=await flushCapture(true).catch(()=>false);
+   closeCapture();
+   if(owner===store){owner.close();store=null;lockedPath=owner.path;}
+   if(!captured)startupOpenError=t('Не удалось восстановить черновик быстрой заметки');
+  }else if(owner)recovery.restore(owner);
+  autoLock=null;lockInProgress=false;
+  if(win===ownerWindow&&!ownerWindow.isDestroyed())await ownerWindow.loadFile(path.join(__dirname,'index.html'));
+ }catch(error){
+  dialog.showErrorBox('Nocturne Notes',localError(error));
+  if(!ownerWindow.isDestroyed()){closeApproved=true;ownerWindow.destroy();}
+ }finally{recoveringRenderer=false;}
 }
 function trustedSender(event){try{return !!win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame&&sameLocalFileURL(event.senderFrame.url,pathToFileURL(path.join(__dirname,'index.html')).href);}catch{return false;}}
 function handler(name,fn){ipcMain.handle(name,async(event,arg)=>{try{
  if(!trustedSender(event)||!validIPC(name,arg)){
   if(name==='bootstrap')startupTrace('bootstrap-rejected',{senderURL:event.senderFrame?.url,expectedURL:pathToFileURL(path.join(__dirname,'index.html')).href});
-  throw new Error('Недопустимый запрос');
+  throw new Error(name==='update-notes'?'Слишком много данных для одной операции':'Недопустимый запрос');
  }
  if(lockInProgress)throw Error('Project is locking');
+ if((attachmentJob||maintenanceJob)&&name!=='attachment-cancel'&&name!=='window-action')throw Error('Project is busy');
  if(autoLock&&!['lock-project','save-recovery-draft','update-note','update-notes','cancel-import','draft-decision'].includes(name))throw Error('Project is locking');
  if(autoLock&&['save-recovery-draft','update-note','update-notes'].includes(name)&&!(Array.isArray(arg)?arg:[arg]).every(n=>n?.id===autoLock.activeId))throw Error('Project is locking');
  const result=await fn(arg);
  if(name==='bootstrap')startupTrace('bootstrap-ok');
  return result;
- }catch(error){if(name==='bootstrap')startupTrace('bootstrap-error',{message:String(error?.message||error).slice(0,500)});const message=errorText(prefs.settings.language,error?.message);if(message!==error?.message)throw new Error(message);throw error;}});}
+ }catch(error){if(name==='bootstrap')startupTrace('bootstrap-error',{message:localError(error)});throw new Error(localError(error));}});}
 
 function notifyMain(channel,data){if(win&&!win.isDestroyed()&&rendererReady)win.webContents.send(channel,data);}
 function captureTrusted(e){return !!captureWindow&&!captureWindow.isDestroyed()&&e.sender===captureWindow.webContents&&e.senderFrame===e.sender.mainFrame&&sameLocalFileURL(e.senderFrame.url,pathToFileURL(path.join(__dirname,'capture.html')).href)&&captureSession?.owner===store;}
@@ -572,10 +654,11 @@ function flushCapture(mask=false){
  const promise=new Promise(r=>{resolve=r;});
  const timer=setTimeout(()=>{if(s.flush?.token===token){s.flush=null;resolve(false);}},5000);
  s.flush={token,promise,resolve:ok=>{clearTimeout(timer);s.flush=null;resolve(ok);}};
- captureWindow.webContents.send('capture:flush',{token,mask});return promise;
+ try{captureWindow.webContents.send('capture:flush',{token,mask});}catch{s.flush.resolve(false);}
+ return promise;
 }
 function openCapture(){
- if(autoLock||lockReceipt||lockInProgress||importJob||transitionBusy||closePending)return false;
+ if(autoLock||lockReceipt||lockInProgress||importJob||transitionBusy||attachmentJob||closePending)return false;
  if(!store){showWindow();notifyMain('app:capture-unlock');return false;}
  if(captureWindow&&!captureWindow.isDestroyed()){captureWindow.show();captureWindow.focus();return true;}
  const draft=store.captureDraft()||{requestId:crypto.randomUUID(),revision:1,title:'',body:''};
@@ -588,7 +671,7 @@ function openCapture(){
  void w.loadFile(path.join(__dirname,'capture.html')).catch(()=>closeCapture());return true;
 }
 function installCaptureHandlers(){
- const guard=(name,fn)=>ipcMain.handle(name,async(e,d)=>{if(!captureTrusted(e))throw Error('Invalid capture sender');try{return await fn(d);}catch(error){throw new Error(errorText(prefs.settings.language,error?.message));}});
+ const guard=(name,fn)=>ipcMain.handle(name,async(e,d)=>{try{if(!captureTrusted(e))throw Error('Invalid capture sender');return await fn(d);}catch(error){throw new Error(localError(error));}});
  const validate=d=>{store._captureValidate(d);if(d.requestId!==captureSession.requestId||captureSession.committed)throw Error('Invalid capture request');};
  guard('capture:bootstrap',()=>({draft:captureSession.draft,language:prefs.settings.language,theme:prefs.settings.theme,project:isDraftPath(store.path)?'':path.basename(store.path,'.ns')}));
  guard('capture:draft',d=>{validate(d);return store.saveCaptureDraft(d);});
@@ -603,20 +686,145 @@ function requestAutoLock(){
  // Conceal first; a lock never needs to deserialize every note body.
  hideMainWindow();if(captureWindow)captureWindow.hide();
  autoLock={token:crypto.randomUUID(),owner:store,activeId:null,visible};
- try{autoLock.activeId=store.activeId();}catch{console.error('Could not read active note during lock');}
+ try{autoLock.activeId=maintenanceJob?.activeId||store.activeId();}catch{console.error('Could not read active note during lock');}
  cancelImport();
  if(pendingDraftDecision)finishDraftDecision('cancel');
- notifyMain('app:auto-lock',{token:autoLock.token});
+ const request=autoLock;
+ void Promise.all([cancelAttachmentJob(true),waitForMaintenance()]).then(()=>{
+  if(autoLock===request)notifyMain('app:auto-lock',{token:request.token});
+ });
+}
+async function waitForMaintenance(){await maintenanceJob?.done?.catch(()=>{});}
+function withProjectMaintenance(owner,type,{destination,targetKey=null}={}){
+ if(maintenanceJob||attachmentJob||captureWindow||autoLock||importJob||transitionBusy||store!==owner)throw Error('Project is busy');
+ const identity=assertReplaceable(owner.path,false);
+ if(!identity||identity.ino===0n)throw Error('Файл проекта изменился');
+ const key=owner.password?Buffer.from(owner.password):null,target=targetKey?Buffer.from(targetKey):null;
+ const job={activeId:owner.activeId(),projectId:owner.projectId(),revision:owner.revision(),done:null};
+ maintenanceJob=job;transitionBusy=true;
+ job.done=(async()=>{
+  let detached=false,result,failure;
+  try{
+   owner.close();detached=true;
+   result=await runMaintenance({type,destination,targetKey:target,file:owner.path,identity,key,projectId:job.projectId,revision:job.revision});
+  }catch(error){failure=error;}
+  try{
+   if(detached){
+    store=null;
+    if(!sameIdentity(identity,owner.path))throw Error('Файл проекта изменился');
+    const reopened=openProjectStore(owner.path,key);
+    if(reopened.projectId()!==job.projectId||reopened.revision()!==job.revision){reopened.close();throw Error('Файл проекта изменился');}
+    store=reopened;
+   }
+  }finally{key?.fill(0);target?.fill(0);if(maintenanceJob===job)maintenanceJob=null;transitionBusy=false;}
+  if(failure)throw failure;
+  return result;
+ })();
+ return job.done;
+}
+async function cancelAttachmentJob(releasePicker=false){
+ const job=attachmentJob;
+ if(!job)return;
+ job.controller.abort();
+ if(releasePicker&&job.phase==='dialog'){attachmentJob=null;return;}
+ if(releasePicker)await job.done?.catch(()=>{});
+}
+function requireAttachmentNote(request){
+ ensureProject();
+ if(attachmentSession!==request.session||store.projectId()!==request.project||store.activeId()!==request.note)throw Error('ATTACHMENT_CANCELLED');
+ return store;
+}
+async function makeStagedCopy(owner,temporary,password=owner.password){
+ if(store!==owner||attachmentJob||maintenanceJob||autoLock||importJob||captureWindow)throw Error('Project is busy');
+ if(!owner.db.prepare('SELECT 1 FROM attachment_blobs LIMIT 1').get()){
+  owner.makeCopy(temporary,password);return;
+ }
+ await withProjectMaintenance(owner,'copy',{destination:temporary,targetKey:password});
+ if(autoLock||!store||store.path!==owner.path)throw Error('Операция с проектом отменена');
+}
+async function saveProjectCopy(owner,target){
+ if(sameFile(owner.path,target)||exists(target))throw Error('Файл проекта уже существует');
+ return withProjectTempAsync(target,async tmp=>{
+  await makeStagedCopy(owner,tmp);
+  publishCopy(tmp,target);
+ });
+}
+function runAttachmentAction(request,work){
+ const owner=requireAttachmentNote(request);
+ if(attachmentJob||transitionBusy||autoLock||importJob||closePending||captureWindow)throw Error('Project is busy');
+ const job={controller:new AbortController(),owner,generation:rendererGeneration,phase:'dialog',done:null};
+ attachmentJob=job;
+ const check=()=>{
+  if(job.controller.signal.aborted||attachmentJob!==job||store!==owner||autoLock||
+   job.generation!==rendererGeneration||owner.activeId()!==request.note)throw Error('ATTACHMENT_CANCELLED');
+ };
+ job.done=(async()=>{
+  try{return await work(job,check);}
+  finally{if(attachmentJob===job)attachmentJob=null;}
+ })();
+ return job.done;
+}
+async function addNoteAttachments(request){
+ return runAttachmentAction(request,async(job,check)=>{
+  if(job.owner.noteReadOnly(request.note))throw Error('Заметка доступна только для чтения');
+  let files=request.paths;
+  if(!files){
+   const choice=await dialog.showOpenDialog(win,{title:t('Прикрепить файлы'),properties:['openFile','multiSelections']});
+   if(choice.canceled)return null;
+   files=choice.filePaths;
+  }
+  check();job.phase='transfer';
+  const result=[];
+  for(const [index,file] of files.entries()){
+   if(job.controller.signal.aborted)break;
+   const name=path.basename(file);
+   notifyMain('app:attachment-progress',{project:request.project,session:request.session,note:request.note,index:index+1,total:files.length});
+   try{
+    if(!path.isAbsolute(file)||sameFile(file,job.owner.path))throw Error('ATTACHMENT_INVALID_FILE');
+    const added=await attachments.addFile(job.owner,request.note,file,job.controller.signal);
+    result.push({name,added,message:added?'':t('Этот файл уже прикреплен к заметке')});
+   }catch(error){
+    result.push({name,added:false,message:localError(error)});
+   }
+  }
+  if(attachmentJob!==job||store!==job.owner||autoLock||job.generation!==rendererGeneration)return null;
+  return {...attachments.list(job.owner.db,request.note),result,cancelled:job.controller.signal.aborted};
+ });
+}
+async function exportNoteAttachment(request,open){
+ return runAttachmentAction(request,async(job,check)=>{
+  const blob=attachments.attachment(job.owner.db,request.note,request.file);
+  if(open&&!attachmentFiles.canOpen(blob.name))throw Error('ATTACHMENT_SAVE_ONLY');
+  if(job.owner.encrypted&&request.confirmPlaintext!==true)throw Error('Недопустимый запрос');
+  let destination;
+  if(!open){
+   const choice=await dialog.showSaveDialog(win,{title:t('Сохранить вложение'),defaultPath:attachments.nameForFile(blob.name)});
+   if(choice.canceled||!choice.filePath)return null;
+   destination=choice.filePath;
+   if(sameFile(destination,job.owner.path)||withinDraftDirectory(draftDirectory(),destination))throw Error('ATTACHMENT_INVALID_FILE');
+  }
+  check();job.phase='transfer';
+  if(open){
+   const file=await attachmentFiles.prepareOpen(job.owner.db,blob,job.controller.signal);
+   check();
+   if(await shell.openPath(file))throw Error('ATTACHMENT_OPEN_FAILED');
+   check();
+  }else await attachmentFiles.saveTo(job.owner.db,blob,destination,job.controller.signal);
+  return true;
+ });
 }
 function applyShortcuts(next,previous=null){
  globalShortcut.unregisterAll();
  try{
-  for(const [enabled,key,fn] of [[next.showShortcut,next.showAccelerator,toggleMainWindow],[next.captureShortcut,next.captureAccelerator,()=>{try{openCapture();}catch(e){console.error(e.message);}}]])if(enabled&&!globalShortcut.register(key,fn))throw Error('Не удалось зарегистрировать горячую клавишу: '+key);
+  for(const [enabled,key,fn] of [[next.showShortcut,next.showAccelerator,toggleMainWindow],[next.captureShortcut,next.captureAccelerator,()=>{try{openCapture();}catch(e){dialog.showErrorBox('Nocturne Notes',localError(e));}}]])if(enabled&&!globalShortcut.register(key,fn))throw Error('Не удалось зарегистрировать горячую клавишу: '+key);
  }catch(e){globalShortcut.unregisterAll();if(previous){try{applyShortcuts(previous);}catch{}}throw e;}
 }
 async function importRequest(options){
  ensureV3();if(autoLock||importJob||captureWindow||transitionBusy)throw Error('Project is busy');
- const owner=store,job={owner,token:crypto.randomUUID(),phase:'picker',cancelled:false};importJob=job;
+ const owner=store;
+ /** @type {ImportJob} */
+ const job={owner,token:crypto.randomUUID(),phase:'picker',cancelled:false};
+ importJob=job;
  const ru=prefs.settings.language==='ru';
  try{
   const choice=await dialog.showOpenDialog(win,{title:ru?'Импорт':'Import',properties:options.mode==='folder'?['openDirectory']:['openFile','multiSelections'],...(options.mode==='files'?{filters:[{name:ru?'Текстовые файлы и документы Word':'Text and Word documents',extensions:['txt','docx']}]}:{})});
@@ -626,11 +834,11 @@ async function importRequest(options){
  }finally{if(importJob===job&&job.phase!=='preview')importJob=null;}
 }
 async function commitImport(token){
- const job=importJob;if(!job||job.token!==token||job.phase!=='preview'||job.cancelled||store!==job.owner||autoLock)throw Error('Invalid import request');
+ const job=importJob;if(!job||job.token!==token||job.phase!=='preview'||!job.plan||job.cancelled||store!==job.owner||autoLock)throw Error('Invalid import request');
  job.phase='running';
  try{
   const result=await services.importTxt(job.owner,job.plan,{choice:'auto',stopped:()=>job.cancelled||store!==job.owner||!!autoLock,progress:data=>notifyMain('app:import-progress',data)});
-  return {...result,project:autoLock?null:projectData()};
+  return {...result,error:result.error?localError(result.error):null,project:autoLock?null:projectData()};
  }finally{if(importJob===job)importJob=null;}
 }
 function cancelImport(){if(importJob){importJob.cancelled=true;if(importJob.phase!=='running')importJob=null;}return true;}
@@ -649,19 +857,19 @@ async function backupNow(manual){
  if(owner!==store||autoLock||lockInProgress||importJob||captureWindow||transitionBusy)return null;
  const {key,entries}=backupHistory(owner),last=entries.at(-1);
  if(!manual&&last&&prefs.settings.backupChangedOnly&&last.revision===owner.revision())return null;
- const entry=services.backupProject(owner,prefs.backupDirectory);
+ const entry=await services.backupProject(owner,prefs.backupDirectory,target=>saveProjectCopy(owner,target));
  prefs.backupManifest={...(prefs.backupManifest||{}),[key]:[...entries,entry]};writePrefs();
  const kept=[...prefs.backupManifest[key]];while(kept.length>prefs.settings.backupRetention){const candidate=kept[0];try{if(!services.deleteOwnedBackup(candidate,prefs.backupDirectory))break;kept.shift();}catch{break;}}
  prefs.backupManifest[key]=kept;writePrefs();return {at:entry.at,file:entry.file};
 }
 async function checkUpdates(manual){
  if(!manual&&prefs.settings.updateMode==='off')return null;
- lastUpdateCheck=Date.now();const result=await services.checkUpdate(app.getVersion(),isPortable);latestUpdate=result;
+ lastUpdateCheck=Date.now();const result=await services.checkUpdate(appVersion,isPortable);latestUpdate=result;
  if(!manual&&result.available&&result.tag!==prefs.skippedUpdate&&store&&!autoLock&&!lockReceipt)notifyMain('app:update-available',result);
  return result;
 }
 function startServices(){
- try{applyShortcuts(prefs.settings);}catch(e){dialog.showErrorBox('Nocturne Notes',e.message);}
+ try{applyShortcuts(prefs.settings);}catch(e){dialog.showErrorBox('Nocturne Notes',localError(e));}
  powerMonitor.on('lock-screen',()=>{if(prefs.settings.lockScreen)requestAutoLock();});
  powerMonitor.on('suspend',()=>{if(prefs.settings.idleLock)requestAutoLock();});
  lockIdleTimer=setInterval(()=>{const idle=Math.min(powerMonitor.getSystemIdleTime(),Math.max(0,Math.floor((Date.now()-lastUserActivityAt)/1000)));if(prefs.settings.idleLock&&store?.encrypted&&idle>=prefs.settings.idleMinutes*60)requestAutoLock();},1000);
@@ -729,7 +937,10 @@ function installHandlers(){
   // us separate its cost from Electron/renderer startup in the next test.
   fs.writeFile(path.join(app.getPath('userData'),'startup-timing.json'),JSON.stringify(metrics,null,2),()=>{});
  });
- handler('bootstrap',()=>({project:projectData(),pendingOpen:lockedRequest(),sidebarCollapsed:!!prefs.sidebarCollapsed,recent:prefs.recent.filter(exists),settings:{...prefs.settings}}));
+ handler('bootstrap',()=>{
+  const openError=startupOpenError;startupOpenError=null;
+  return {project:projectData(),pendingOpen:lockedRequest(),sidebarCollapsed:!!prefs.sidebarCollapsed,recent:prefs.recent.filter(exists),settings:{...prefs.settings},version:appVersion,openError};
+ });
  handler('update-settings',updates=>{
   const old=prefs.settings,next=safeSettings({...old,...updates});
   if(JSON.stringify(old)!==JSON.stringify(next)){
@@ -748,7 +959,12 @@ function installHandlers(){
   }
   return {...prefs.settings};
  });
- handler('save-recovery-draft',note=>{ensureProject();if(!store.hasNote(note.id))throw new Error('Заметка не найдена');if(store.encrypted)store.saveProtectedRecovery(note);else recovery.save(store.path,note);return true;});
+ handler('save-recovery-draft',note=>{
+  ensureProject();
+  if(store.encrypted)store.saveProtectedRecovery(note);
+  else recovery.save(store.path,note,store.editableNote(note.id,note.editGeneration));
+  return true;
+ });
  handler('draft-decision',({token,choice})=>{
   if(!pendingDraftDecision||pendingDraftDecision.token!==token)throw new Error('Недопустимый запрос');
   finishDraftDecision(choice);return true;
@@ -769,23 +985,44 @@ function installHandlers(){
   return {path:store.path,name:projectData().name};
  });
  handler('save-project-as',saveAs);
- handler('unlock-project',({token,password})=>{
+ handler('optimize-project',()=>{
+  ensureProject();
+  if(isDraftPath(store.path))throw Error('Сначала сохраните проект');
+  return withProjectMaintenance(store,'optimize');
+ });
+ handler('attachment-list',request=>attachments.list(requireAttachmentNote(request).db,request.note));
+ handler('attachment-add',addNoteAttachments);
+ handler('attachment-open',request=>exportNoteAttachment(request,true));
+ handler('attachment-save',request=>exportNoteAttachment(request,false));
+ handler('attachment-remove',request=>attachments.remove(requireAttachmentNote(request),request.note,request.file));
+ handler('attachment-cancel',async()=>{await cancelAttachmentJob();return true;});
+ handler('editor-clipboard',({action,suggestion})=>{
+  ensureProject();
+  if(action!=='copy'&&store.noteReadOnly(store.activeId()))return;
+  if(action==='spelling'){
+   if(editorSuggestions.includes(suggestion))win.webContents.replaceMisspelling(suggestion);
+   editorSuggestions=[];
+  }else win.webContents[action]();
+ });
+ handler('unlock-project',({token,password})=>transition(async()=>{
   if(!pendingUnlock||pendingUnlock.token!==token)throw new Error('Недопустимый запрос');
-  const key=keyBytes(password);try{return changeProject(pendingUnlock.file,key);}finally{key.fill(0);}
- });
+  const request=pendingUnlock,key=keyBytes(password);
+  try{const project=await openWithMigration(request.file,key,request);if(!project)clearPending(token);return project;}
+  finally{key.fill(0);}
+ }));
  handler('cancel-unlock',token=>{clearPending(token);return true;});
- handler('protect-project',password=>{
+ handler('protect-project',async password=>{
   ensureProject();if(store.encrypted)throw new Error('Недопустимый запрос');
-  const key=keyBytes(password);try{return changeProtection(key);}finally{key.fill(0);}
+  const key=keyBytes(password);try{return await changeProtection(key);}finally{key.fill(0);}
  });
- handler('change-password',({current,password})=>{
+ handler('change-password',async({current,password})=>{
   ensureProject();const old=keyBytes(current),key=keyBytes(password);
-  try{if(!store.verifyPassword(old))throw new Error('Неверный пароль');return changeProtection(key);}
+  try{if(!store.verifyPassword(old))throw new Error('Неверный пароль');return await changeProtection(key);}
   finally{old.fill(0);key.fill(0);}
  });
- handler('remove-protection',password=>{
+ handler('remove-protection',async password=>{
   ensureProject();const old=keyBytes(password);
-  try{if(!store.verifyPassword(old))throw new Error('Неверный пароль');return changeProtection(null);}
+  try{if(!store.verifyPassword(old))throw new Error('Неверный пароль');return await changeProtection(null);}
   finally{old.fill(0);}
  });
  handler('lock-project',async()=>{
@@ -795,10 +1032,14 @@ function installHandlers(){
    if(captureWindow&&!await flushCapture(true))throw Error('Quick Capture recovery failed');
    if(store!==owner)throw Error('Project changed during lock');
    closeCapture();const receipt=autoLock;const file=owner.path;owner.close();store=null;lockedPath=file;pendingUnlock=null;autoLock=null;lockReceipt=receipt;
+   if(!attachmentFiles.cleanupOpened())notifyMain('app:attachment-cleanup');
    return {project:projectData(),request:lockedRequest(),autoToken:receipt?.token};
   }finally{lockInProgress=false;}
  });
- handler('create-note',folderId=>{ensureV3();return store.addNote(t('Новая заметка'),folderId??null);});
+ handler('create-note',folderId=>{ensureV3();return store.addNote('',folderId??null);});
+ handler('set-note-read-only',({id,readOnly})=>{
+  ensureV3();store.setNoteReadOnly(id,readOnly);cleanupDeletedRecovery(id);return projectData();
+ });
  handler('update-note',n=>{
   ensureProject();const [saved]=store.updateNotes([n]);
   if(!store.encrypted){try{recovery.remove(store.path,n.id);}catch(e){console.warn('Recovery cleanup failed:',e.message);}}
@@ -849,9 +1090,10 @@ function installHandlers(){
   ensureProject();const owner=store;if(store.encrypted&&confirmPlaintext!==true)throw new Error('Требуется подтверждение экспорта');const note=store.noteContent(id);
   if(!note)throw new Error('Заметка не найдена');
   if(!['txt','html','md'].includes(format))throw new Error('Недопустимый формат');
-  const result=await dialog.showSaveDialog(win,{title:t("Экспорт заметки"),defaultPath:`${services.exportBaseName(note.title,t("Проект"))}.${format}`,filters:[{name:format.toUpperCase(),extensions:[format]}]});
+  const title=note.title===''?(prefs.settings.language==='ru'?'Новая заметка':'New note'):note.title;
+  const result=await dialog.showSaveDialog(win,{title:t("Экспорт заметки"),defaultPath:`${services.exportBaseName(title,t("Проект"))}.${format}`,filters:[{name:format.toUpperCase(),extensions:[format]}]});
   if(result.canceled||store!==owner||autoLock)return null;
-  const body=format==='html'?exportHTML(note.title,note.html):(format==='md'?htmlToMarkdown(note.html):noteToText(note.html));
+  const body=format==='html'?exportHTML(title,note.html):(format==='md'?htmlToMarkdown(note.html):noteToText(note.html));
   if(sameFile(result.filePath,store.path)||path.extname(result.filePath).toLowerCase()==='.ns')throw new Error('Выберите другое имя файла');
   fs.writeFileSync(result.filePath,body,'utf8');return result.filePath;
  });
@@ -872,7 +1114,7 @@ function installHandlers(){
    }
    if(!await confirmDraftLeave()){quitRequested=false;showWindow();return;}
    finishDraftExit();closeApproved=true;win.close();
-  }catch(error){quitRequested=false;if(win&&!win.isDestroyed())showWindow();dialog.showErrorBox('Nocturne Notes',errorText(prefs.settings.language,error.message));}
+  }catch(error){quitRequested=false;if(win&&!win.isDestroyed())showWindow();dialog.showErrorBox('Nocturne Notes',localError(error));}
   finally{const activate=activateAfterClose;activateAfterClose=false;closePending=false;if(activate&&!quitRequested&&!closeApproved)showWindow();if(pendingExternal&&win&&!win.isDestroyed()&&!closeApproved)win.webContents.send('app:external-open');}
  });
 }
@@ -885,20 +1127,9 @@ async function saveAs(){
  if(path.extname(target).toLowerCase()!=='.ns')target+='.ns';
  if(withinDraftDirectory(draftDirectory(),target))throw new Error('Выберите другое расположение проекта');
  if(sameFile(target,old))return {path:old,name:projectData().name};
- const overwrite=exists(target);
- // A development build never replaces an existing named project, including v1.
- if(overwrite)throw new Error('Нельзя перезаписать существующий проект');
- // The native Windows Save dialog already confirms the exact selected path.
- // If adding .ns changes the destination, confirm that actual path separately.
- if(overwrite&&target!==result.filePath){
-  const answer=await dialog.showMessageBox(win,{type:'warning',title:t('Заменить файл?'),message:path.basename(target),buttons:[t('Отмена'),t('Заменить')],defaultId:0,cancelId:0});
-  if(answer.response!==1)return null;
- }
- // Capture the previous file's recovery identity before replacement.
- const replacedRecovery=overwrite?recovery.location(target):null;
- try{store.copyTo(target,{overwrite});}
+ if(exists(target))throw new Error('Нельзя перезаписать существующий проект');
+ try{await saveProjectCopy(store,target);}
  catch(e){if(['EBUSY','EPERM','EACCES'].includes(e.code))throw new Error('Проект уже открыт или заблокирован');throw e;}
- recovery.clearLocation(replacedRecovery);
  return changeProject(target,store.password);
 }
 if(ownsInstance){
@@ -908,15 +1139,16 @@ app.whenReady().then(()=>{
  startupTrace('app-ready');
  session.defaultSession.setPermissionCheckHandler(()=>false);
  session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
- if(isWin)app.setAppUserModelId(isPortable?'com.nocturnenotes.experimental.portable':'com.nocturnenotes.experimental');
+ if(isWin)app.setAppUserModelId(isPortable?'com.nocturnenotes.portable':'com.nocturnenotes');
  recovery=new RecoveryStore(path.join(app.getPath('userData'),'recovery'));readPrefs();nativeTheme.themeSource=prefs.settings.theme;initProject();
+ try{attachmentFiles.cleanupPrevious(app.getPath('userData'));}catch{console.warn('Attachment temporary cleanup failed');}
  startupTrace('project-initialized',{hasProject:!!store||!!lockedPath,launchArgument:!!launchFile(process.argv),draft:!!store&&isDraftPath(store.path)});
  installHandlers();
  if(!syncTray()){prefs.settings.minimizeToTray=false;writePrefs();}
  makeWindow();startServices();
  app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0){closeApproved=false;makeWindow();syncTray();}else showWindow();});
-}).catch(error=>{startupTrace('startup-error',{message:String(error?.message||error).slice(0,500)});dialog.showErrorBox('Nocturne Notes',String(error));app.quit();});
-app.on('will-quit',()=>{globalShortcut.unregisterAll();clearInterval(serviceTimer);clearInterval(lockIdleTimer);});
+}).catch(error=>{startupTrace('startup-error',{message:localError(error)});dialog.showErrorBox('Nocturne Notes',t('Не удалось запустить приложение')+'\n'+localError(error));app.quit();});
+app.on('will-quit',()=>{attachmentFiles.cleanupOpened();globalShortcut.unregisterAll();clearInterval(serviceTimer);clearInterval(lockIdleTimer);});
 app.on('before-quit',event=>{
  if(win&&!win.isDestroyed()&&!closeApproved){event.preventDefault();requestQuit();}
 });

@@ -103,7 +103,7 @@ async function run(){
  const target=path.join(profile,'saved.ns');dialog.showSaveDialog=async()=>({canceled:false,filePath:target});
  await close();await prompt();await click('dialog-confirm');await wait(()=>win.isDestroyed(),'save and close');
  assert.equal(fs.existsSync(draft),false);assert.ok(fs.existsSync(target));
- const {ProjectStore}=require('../storage'),saved=new ProjectStore(target);
+ const {ProjectStore}=require('../reference/legacy-storage'),saved=new ProjectStore(target);
  try{assert.equal(saved.snapshot().notes.find(n=>n.id===pin).pinned,true);assert.deepEqual(saved.snapshot().notes.map(n=>n.id),finalOrder);}finally{saved.close();}
 }
 run().then(()=>{if(phase!=='interrupt')app.exit(0);}).catch(e=>{console.error(e);app.exit(1);});

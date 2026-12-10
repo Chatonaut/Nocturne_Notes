@@ -1,4 +1,4 @@
-# Start here — Nocturne Notes 3.0
+# Start here — Nocturne Notes 3.1.0
 
 [Русский](../ru/00_START_HERE.md)
 

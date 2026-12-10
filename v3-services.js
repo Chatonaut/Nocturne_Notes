@@ -4,6 +4,10 @@
 const fs=require('node:fs'),fsp=fs.promises,path=require('node:path'),crypto=require('node:crypto');
 const {escapeText,MAX_HTML}=require('./content-policy');
 const {parseDocx,MAX_DOCX_FILE}=require('./docx-import');
+/** @typedef {{file:string, format:'txt'|'docx', folderName:string|null, folderId:string|null, stat:import('node:fs').BigIntStats}} ImportFile */
+/** @typedef {{files:ImportFile[], skipped:number, bytes:number}} ImportPlan */
+/** @typedef {{title:string, html:string, folderName:string|null, folderId:string|null}} ImportedNote */
+/** @typedef {{choice:'auto'|'windows-1251', stopped:()=>boolean, progress:(data:{imported:number,failed:number,processed:number,total:number})=>void}} ImportOptions */
 function readPreferences(file){
  let bytes;
  try{bytes=fs.readFileSync(file);}
@@ -37,8 +41,12 @@ function safeDir(dir){
 }
 const sameImportFile=(a,b)=>a.ino!==0n&&a.ino===b.ino&&a.dev===b.dev&&a.size===b.size&&
  a.birthtimeNs===b.birthtimeNs&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs;
+/** @param {string[]} inputs @param {'files'|'folder'} mode @param {string|null} folderId @returns {ImportPlan} */
 function listTxt(inputs,mode,folderId){
- const files=[];let skipped=0,bytes=0;
+ /** @type {ImportFile[]} */
+ const files=[];
+ let skipped=0,bytes=0;
+ /** @param {string} file @param {string|null} folderName */
  const add=(file,folderName=null)=>{
   const ext=path.extname(file).toLowerCase();if(!['.txt','.docx'].includes(ext)||path.basename(file).startsWith('.')){skipped++;return;}
   try{
@@ -48,7 +56,7 @@ function listTxt(inputs,mode,folderId){
    if(!samePath(resolved,file)){skipped++;return;}
    const size=Number(stat.size);
    if(files.length>=MAX_COUNT||bytes+size>MAX_TOTAL)throw Error('Import limit');
-   files.push({file:resolved,format:ext.slice(1),folderName,folderId,stat});bytes+=size;
+   files.push({file:resolved,format:ext==='.docx'?'docx':'txt',folderName,folderId,stat});bytes+=size;
   }catch(e){if(e.message==='Import limit')throw e;skipped++;}
  };
  if(mode==='files'){for(const file of inputs)add(file);}
@@ -83,6 +91,7 @@ function textImport(buffer,choice){
  if(content.length>MAX_HTML)throw Error('HTML limit');
  return {html:'<p>'+escapeText(content).replaceAll('\n','</p><p>')+'</p>',warnings:0};
 }
+/** @param {ImportFile} entry @param {ImportOptions['choice']} choice */
 async function readImportEntry(entry,choice){
  const {file,stat,format,folderName,folderId}=entry;
  if(!samePath(fs.realpathSync.native(file),file))throw Error('File changed');
@@ -102,6 +111,7 @@ async function readImportEntry(entry,choice){
   return {title,html:parsed.html,warnings:parsed.warnings,folderName,folderId};
  }finally{buffer?.fill(0);await fd.close();}
 }
+/** @param {{importTxtBatch:(entries:ImportedNote[])=>number}} store @param {ImportPlan} plan @param {ImportOptions} options */
 async function importTxt(store,plan,{choice,stopped,progress}){
  let imported=0,failed=0,unsupported=0,cancelled=false,batch=[],size=0,error=null;
  const flush=()=>{if(batch.length){imported+=store.importTxtBatch(batch);batch=[];size=0;}};
@@ -123,14 +133,18 @@ function backupIdentity(file){
  const st=fs.lstatSync(file,{bigint:true});if(!st.isFile()||st.isSymbolicLink()||st.ino===0n)return null;
  return crypto.createHash('sha256').update([st.dev,st.ino,st.birthtimeNs].join(':')).digest('hex');
 }
-function backupProject(store,dir){
+function backupProject(store,dir,copy=null){
  // Backup must not silently include unfinished Quick Capture input.
  if(store.captureHasData())throw Error('Finish or discard the Quick Capture draft before backup');
  dir=safeDir(dir);const name=path.basename(store.path,'.ns').replace(/[^a-z0-9\u0400-\u04ff _-]/gi,'_').slice(0,50)||'Project';
  const stamp=new Date().toISOString().replace(/[:.]/g,'-'),file=path.join(dir,name+'_'+stamp+'_'+crypto.randomUUID()+'.ns');
- store.copyTo(file,{overwrite:false});
- const identity=backupIdentity(file);if(!identity)throw Error('Cannot identify completed backup');
- return {file,identity,at:Date.now(),revision:store.revision(),encrypted:store.encrypted};
+ const revision=store.revision();
+ const record=()=>{
+  const identity=backupIdentity(file);if(!identity)throw Error('Cannot identify completed backup');
+  return {file,identity,at:Date.now(),revision,encrypted:store.encrypted};
+ };
+ if(copy)return copy(file).then(record);
+ store.copyTo(file,{overwrite:false});return record();
 }
 function deleteOwnedBackup(entry,dir){
  if(!entry||typeof entry.file!=='string'||typeof entry.identity!=='string'||!samePath(path.dirname(entry.file),dir)||!/_([0-9a-f-]{36})\.ns$/i.test(entry.file))return false;

@@ -1,12 +1,12 @@
 <p align="center"><img src="assets/nocturne-brand-mark.png" width="84" alt="Nocturne Notes logo"></p>
 <h1 align="center">Nocturne Notes</h1>
 <p align="center"><strong>A home for your thoughts</strong><br>Local notes, working projects, and drafts in one Windows app</p>
-<p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/tag/v3.0.0"><img alt="Version 3.0" src="https://img.shields.io/badge/release-3.0-7657a8?logo=github"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/actions/workflows/windows.yml"><img alt="Windows build" src="https://github.com/Chatonaut/Nocturne_Notes/actions/workflows/windows.yml/badge.svg?branch=main"></a> <a href="docs/en/01_PASSPORT.md"><img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-2f6ba1?logo=windows"></a> <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-378069"></a> <a href="docs/en/USER_GUIDE.md"><img alt="English and Russian" src="https://img.shields.io/badge/languages-EN%20%2F%20RU-656090"></a></p>
+<p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/Chatonaut/Nocturne_Notes?color=7657a8&amp;logo=github"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/actions/workflows/windows.yml"><img alt="Windows build" src="https://github.com/Chatonaut/Nocturne_Notes/actions/workflows/windows.yml/badge.svg?branch=main"></a> <a href="docs/en/01_PASSPORT.md"><img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-2f6ba1?logo=windows"></a> <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-378069"></a> <a href="docs/en/USER_GUIDE.md"><img alt="English and Russian" src="https://img.shields.io/badge/languages-EN%20%2F%20RU-656090"></a></p>
 <p align="center"><a href="docs/en/04_ARCHITECTURE.md"><img alt="Local first" src="https://img.shields.io/badge/storage-local%20files-5b487f?logo=sqlite"></a> <a href="docs/en/05_NS_FORMAT.md"><img alt="SQLCipher" src="https://img.shields.io/badge/protection-SQLCipher-3e746e"></a> <a href="docs/en/04_ARCHITECTURE.md"><img alt="Built with Electron" src="https://img.shields.io/badge/desktop-Electron-24536b?logo=electron&amp;logoColor=white"></a></p>
-<p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Setup.exe"><img alt="Download Setup" src="https://img.shields.io/badge/Download-SETUP-7555ac?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Portable.exe"><img alt="Download Portable" src="https://img.shields.io/badge/Download-PORTABLE-4e435f?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a></p>
+<p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Setup.exe"><img alt="Download Setup" src="https://img.shields.io/badge/Download-SETUP-7555ac?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Portable.exe"><img alt="Download Portable" src="https://img.shields.io/badge/Download-PORTABLE-4e435f?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a></p>
 <p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="docs/en/USER_GUIDE.md">User guide</a> · <a href="docs/en/CHANGELOG.md">Changelog</a></p>
 
-<p align="center"><img width="1280" src="docs/media/readme-hero-en.jpg" alt="A quarterly delivery plan in Nocturne Notes 3.0 with a milestone table and a launch checklist"></p>
+<p align="center"><img width="1280" src="docs/media/readme-hero-en.jpg" alt="A quarterly delivery plan in Nocturne Notes with a milestone table and a launch checklist"></p>
 
 <p align="center">A product team’s quarterly plan in the dark theme</p>
 
@@ -22,8 +22,10 @@ Nocturne Notes is an open-source Windows 11 editor for everyday notes. Create a 
 
 | | What you can do |
 |:--|:--|
-| **Rich-text editor** | Format selected text with the floating toolbar. Add tables, checklists, lists and links. Use text colors and highlighting. |
+| **Rich-text editor** | Format selected text with the floating toolbar. Add tables, checklists, lists and links. Use text colors, highlighting and case conversion. |
 | **Folders and tags** | Group notes in folders, pin the ones you need, add tags, and filter or sort the list. |
+| **Attachments** | Attach original files with the paperclip or by dragging them in. Files stay inside the `.ns` project when it is copied or backed up. Open a file or save a copy from the attachment panel. [Learn more](docs/en/USER_GUIDE.md#attachments-and-optimization) |
+| **Read-only** | Protect a note from accidental edits through its context menu. |
 | **Find and replace** | Search the open note, the whole project or the filtered set. Move through matches with the keyboard. |
 | **Quick Capture** | Open a small entry form from a global shortcut and save a thought into the project. Enable and configure the shortcut in Settings. |
 | **Import and export** | Import TXT and Word DOCX. Export notes as TXT, HTML or Markdown. |
@@ -40,10 +42,10 @@ Nocturne Notes is an open-source Windows 11 editor for everyday notes. Create a 
 
 | Setup | Portable |
 |:--|:--|
-| **[Nocturne.Notes.Setup.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Setup.exe)** | **[Nocturne.Notes.Portable.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/Nocturne.Notes.Portable.exe)** |
+| **[Nocturne.Notes.Setup.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Setup.exe)** | **[Nocturne.Notes.Portable.exe](https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Portable.exe)** |
 | Per-user installation, shortcuts and <code>.ns</code> file association. | Runs directly without installation and keeps a separate settings profile. |
 
-[Release files](https://github.com/Chatonaut/Nocturne_Notes/releases/tag/v3.0.0) · [SHA-256 checksums](https://github.com/Chatonaut/Nocturne_Notes/releases/download/v3.0.0/SHA256SUMS.txt) · [Install and verify the download](docs/en/USER_GUIDE.md)
+[Release files](https://github.com/Chatonaut/Nocturne_Notes/releases/latest) · [SHA-256 checksums](https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/SHA256SUMS.txt) · [Install and verify the download](docs/en/USER_GUIDE.md)
 
 ## First project
 
@@ -66,7 +68,7 @@ The [user guide](docs/en/USER_GUIDE.md) covers settings and keyboard shortcuts.
 | For users | For developers |
 |:--|:--|
 | [Guide and keyboard shortcuts](docs/en/USER_GUIDE.md) | [Architecture](docs/en/04_ARCHITECTURE.md) |
-| [What’s new in 3.0](docs/en/CHANGELOG.md) | [Build and verify on Windows](docs/en/06_BUILD_GITHUB.md) |
+| [What’s new in 3.1](docs/en/CHANGELOG.md) | [Build and verify on Windows](docs/en/06_BUILD_GITHUB.md) |
 | [Project format](docs/en/05_NS_FORMAT.md) | [2.5 vs. 3.0 performance comparison](docs/benchmarks/3.0.md) |
 | [Documentation index](docs/en/00_START_HERE.md) | [Maintenance handover](docs/en/09_NEW_CHAT_PROMPT.md) |
 

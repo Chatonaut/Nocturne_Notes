@@ -490,7 +490,7 @@ const run=async()=>{
  await js("document.querySelector('#dialog-confirm').click()");
  await wait(()=>win.isDestroyed()&&main.getTray()===null,'native Exit closes and removes tray');
  assert.equal(fs.existsSync(trayProject.path),false);
- const {ProjectStore}=require('../storage');
+ const {ProjectStore}=require('../reference/legacy-storage');
  const saved=new ProjectStore(savedFile);
  try{assert.equal(saved.snapshot().notes.find(n=>n.id===trayProject.activeId).html,'<p>Exit save test</p>');}finally{saved.close();}
  assert.equal(JSON.parse(fs.readFileSync(path.join(profile,'preferences.json'),'utf8')).settings.minimizeToTray,true);

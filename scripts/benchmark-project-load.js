@@ -51,7 +51,7 @@ async function run(){
   }
   const suffix='x'.repeat(events);assert.ok((await js("document.querySelector('#editor').textContent")).endsWith('tail'+suffix),'all inserted characters present');
   n.html=n.html.slice(0,-4)+suffix+'</p>';
-  assert.equal(await js("document.querySelector('.note-row.active .note-save-dot')?.dataset.status"),'pending');
+  assert.equal(await js("document.querySelector('.note-row.active')?.dataset.saveStatus"),'pending');
   await delay(600); // Allow the ordinary recovery timer to fire between edit bursts.
   await js("document.querySelector('#search-toggle').click();document.querySelector('[data-search-scope=project]').click()");
   for(const [query,count] of [['CommonNeedle',size],[token(index),1],['NoSuchSyntheticNeedle',0],['commonneedle',size]]){
@@ -66,7 +66,7 @@ async function run(){
   sample();
  }
  await js("window.dispatchEvent(new Event('blur'))");
- await wait(()=>js("document.querySelector('.note-row.active .note-save-dot')?.dataset.status==='saved'"),'last edit committed');
+ await wait(()=>js("document.querySelector('.note-row.active')?.dataset.saveStatus==='saved'"),'last edit committed');
  const final=(await boot()).project,expectedHash=hash(expected);
  assert.equal(hash(final.notes),expectedHash,'all edited and untouched notes match expected content');
  assert.equal(final.activeId,expected[(rounds-1)*137%size].id);

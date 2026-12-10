@@ -4,6 +4,9 @@ const {DEFAULT_SETTINGS,EDITOR_FONTS,safeSettings}=require('../settings');
 const {valid}=require('../ipc-contract');
 test('shared defaults and valid numeric preferences',()=>{
  assert.deepEqual(safeSettings(null),DEFAULT_SETTINGS);
+ assert.equal(valid('update-settings',DEFAULT_SETTINGS),true);
+ assert.equal(valid('update-settings',{theme:'light',attachmentButton:false}),true);
+ assert.equal(valid('update-settings',{attachmentButton:'false'}),false);
  assert.equal(safeSettings({titleSize:24,lineHeight:1.64}).titleSize,24);
  for(const value of ['invalid','24',null,undefined,NaN])assert.equal(safeSettings({titleSize:value}).titleSize,20);
  assert.equal(safeSettings({lineHeight:1.64}).lineHeight,1.6);

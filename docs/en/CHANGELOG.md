@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.0
+
+- Added a per-note Read-only action immediately after Rename, with a lock in the document icon slot and an editable duplicate option.
+- Added original file attachments, change-case actions and explicit project optimization. Updated the folder and note rows and kept checklist markers aligned with the first line.
+- Added verified copies for 3.0 projects, clearer localized errors, recovery tied to a saved note revision and isolated Setup and Portable profiles.
+
+- Standardized checklist spacing and added the shared light-theme search scope border. Numbered and bulleted lists follow the editor line spacing.
+
+- Standardized checklist spacing and added the shared light-theme search scope border. Numbered and bulleted lists follow the editor line spacing.
+
 ## 3.0
 
 - Refreshed the Quick Capture window in both themes with a round logo and a red hover and press state for Close.
