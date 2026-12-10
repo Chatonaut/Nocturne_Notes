@@ -6,7 +6,7 @@
 <p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Setup.exe"><img alt="Скачать Setup" src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-SETUP-7555ac?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Portable.exe"><img alt="Скачать Portable" src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-PORTABLE-4e435f?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a></p>
 <p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="docs/ru/USER_GUIDE.md">Руководство</a> · <a href="docs/ru/CHANGELOG.md">История версий</a></p>
 
-<p align="center"><img width="1280" src="docs/media/readme-hero-ru.jpg" alt="Квартальный план продуктовой команды в Nocturne Notes 3.0 с таблицей сроков и чек-листом запуска"></p>
+<p align="center"><img width="1280" src="docs/media/readme-hero-ru.jpg" alt="Квартальный план продуктовой команды в Nocturne Notes 3.1 с таблицей сроков и чек-листом запуска"></p>
 
 <p align="center">Квартальный план продуктовой команды в тёмной теме</p>
 
