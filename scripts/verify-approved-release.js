@@ -26,7 +26,7 @@ const approved={
   "i18n.js": "4b8552ce791766de31622e631521090178798a12",
   "index.html": "14a9ac66650cc4b1803827592d1704a5675034ea",
   "ipc-contract.js": "37a79a7b84e73ff41fab824e163c7ce0cb1d4585",
-  "main.js": "1c931c477efc95c3a2de025ff592d06c0b398d5a",
+  "main.js": "facf7bb63fb11e80dee4ce992044bde60b8fe700",
   "native/binding.gyp": "f0f07a23ef8ff3dd71a537a440662c45cc5e4fa4",
   "native/cipher.cc": "b0ea7970d77068d0446f505853e793408104f010",
   "package-lock.json": "cffb5041c49fce88378373b306c0609fd5ab9777",

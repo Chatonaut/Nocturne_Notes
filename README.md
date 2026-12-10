@@ -6,7 +6,7 @@
 <p align="center"><a href="https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Setup.exe"><img alt="Download Setup" src="https://img.shields.io/badge/Download-SETUP-7555ac?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a> <a href="https://github.com/Chatonaut/Nocturne_Notes/releases/latest/download/Nocturne.Notes.Portable.exe"><img alt="Download Portable" src="https://img.shields.io/badge/Download-PORTABLE-4e435f?style=for-the-badge&amp;logo=windows&amp;logoColor=white"></a></p>
 <p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="docs/en/USER_GUIDE.md">User guide</a> · <a href="docs/en/CHANGELOG.md">Changelog</a></p>
 
-<p align="center"><img width="1280" src="docs/media/readme-hero-en.jpg" alt="A quarterly delivery plan in Nocturne Notes with a milestone table and a launch checklist"></p>
+<p align="center"><img width="1280" src="docs/media/readme-hero-en.jpg" alt="A quarterly delivery plan in Nocturne Notes 3.1 with a milestone table and a launch checklist"></p>
 
 <p align="center">A product team’s quarterly plan in the dark theme</p>
 

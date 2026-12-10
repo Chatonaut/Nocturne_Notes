@@ -3,6 +3,15 @@ const {app,BrowserWindow,ipcMain,dialog,shell,Menu,Tray,nativeImage,nativeTheme,
 // Packaged diagnostic is intentionally isolated from normal profile initialization.
 // It cannot execute external JS or access a user-selected project.
 if(app.isPackaged&&process.argv.includes('--nocturne-verify-native')){
+ const fs=require('node:fs');
+ const path=require('node:path');
+ const os=require('node:os');
+ const diagnosticProfile=fs.mkdtempSync(path.join(os.tmpdir(),'nocturne-native-check-'));
+ app.setPath('userData',diagnosticProfile);
+ app.setPath('sessionData',diagnosticProfile);
+ app.once('quit',()=>{
+  try{fs.rmSync(diagnosticProfile,{recursive:true,force:true});}catch(error){console.warn('Native diagnostic profile cleanup:',error.message);}
+ });
  Promise.resolve().then(async()=>{
   await app.whenReady();
   require('./cipher-db').verifyNativeRuntime();
