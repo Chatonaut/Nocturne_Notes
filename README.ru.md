@@ -69,7 +69,7 @@ Nocturne Notes — настольный редактор с открытым и�
 |:--|:--|
 | [Руководство и клавиши](docs/ru/USER_GUIDE.md) | [Архитектура](docs/ru/04_ARCHITECTURE.md) |
 | [Что нового в 3.1](docs/ru/CHANGELOG.md) | [Сборка и проверка Windows](docs/ru/06_BUILD_GITHUB.md) |
-| [Формат проектов](docs/ru/05_NS_FORMAT.md) | [Сравнение производительности 2.5 и 3.0](docs/benchmarks/3.0.md) |
+| [Формат проектов](docs/ru/05_NS_FORMAT.md) | [Сравнение производительности 2.5, 3.0 и 3.1](docs/benchmarks/3.1.md) |
 | [Оглавление](docs/ru/00_START_HERE.md) | [Памятка для сопровождающих](docs/ru/09_NEW_CHAT_PROMPT.md) |
 
 ## Обратная связь

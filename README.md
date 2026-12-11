@@ -69,7 +69,7 @@ The [user guide](docs/en/USER_GUIDE.md) covers settings and keyboard shortcuts.
 |:--|:--|
 | [Guide and keyboard shortcuts](docs/en/USER_GUIDE.md) | [Architecture](docs/en/04_ARCHITECTURE.md) |
 | [What’s new in 3.1](docs/en/CHANGELOG.md) | [Build and verify on Windows](docs/en/06_BUILD_GITHUB.md) |
-| [Project format](docs/en/05_NS_FORMAT.md) | [2.5 vs. 3.0 performance comparison](docs/benchmarks/3.0.md) |
+| [Project format](docs/en/05_NS_FORMAT.md) | [2.5, 3.0 and 3.1 benchmarks](docs/benchmarks/3.1.md) |
 | [Documentation index](docs/en/00_START_HERE.md) | [Maintenance handover](docs/en/09_NEW_CHAT_PROMPT.md) |
 
 ## Feedback

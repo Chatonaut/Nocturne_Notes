@@ -1,0 +1,124 @@
+{
+  "at": "2026-12-10T23:55:18.750Z",
+  "os": "10.0.26100",
+  "cpu": "AMD EPYC 7763 64-Core Processor                ",
+  "ramBytes": 17174360064,
+  "node": "24.22.3",
+  "fixture": {
+    "notes": 600,
+    "sha256": "63774b0a4ac39abad1e82db277c7dd2edadd72aa489c60f884fca151f2842199",
+    "query": "needle"
+  },
+  "rounds": 2,
+  "renderer": "PASS",
+  "sources": [
+    {
+      "version": "2.5.0",
+      "sha": "725c9d469c5bbb90e261cfdf310243a3156d2a6e",
+      "samples": [
+        {
+          "openSnapshotMs": 3.800000000000068,
+          "insertProtectedMs": 640.1091,
+          "firstSearchMs": 24.5,
+          "warmSearchMs": 19.800000000046566,
+          "editFrameMs": 5,
+          "editAfterSearchInputMs": 0.20000000001164153,
+          "settledEditFrameMs": 16.399999999965075,
+          "settledEditInputMs": 0.09999999997671694,
+          "noteSwitchMs": 70.5,
+          "startupMs": 570,
+          "backendMs": 52,
+          "workingSetMiB": 397.296875,
+          "electron": "45.5.0"
+        },
+        {
+          "openSnapshotMs": 3.238000000012107,
+          "insertProtectedMs": 723.2685999999958,
+          "firstSearchMs": 25.599999999976717,
+          "warmSearchMs": 20.300000000046566,
+          "editFrameMs": 5.100000000093132,
+          "editAfterSearchInputMs": 0.30000000004656613,
+          "settledEditFrameMs": 16.29999999993015,
+          "settledEditInputMs": 0.09999999997671694,
+          "noteSwitchMs": 65,
+          "startupMs": 434,
+          "backendMs": 47,
+          "workingSetMiB": 400.578125,
+          "electron": "45.5.0"
+        }
+      ]
+    },
+    {
+      "version": "3.0.0",
+      "sha": "6b86bd9020e7e5cc94a3bc580498af8bdd62602a",
+      "samples": [
+        {
+          "openSnapshotMs": 5.381600000000617,
+          "insertProtectedMs": 605.5589,
+          "firstSearchMs": 34.399999999965075,
+          "warmSearchMs": 3.6000000000349246,
+          "editFrameMs": 35.399999999965075,
+          "editAfterSearchInputMs": 29.599999999976717,
+          "settledEditFrameMs": 24.20000000001164,
+          "settledEditInputMs": 0.9000000000232831,
+          "noteSwitchMs": 109.60000000003492,
+          "startupMs": 503,
+          "backendMs": 32,
+          "workingSetMiB": 444.3828125,
+          "electron": "45.5.0"
+        },
+        {
+          "openSnapshotMs": 4.083399999988615,
+          "insertProtectedMs": 744.7695000000094,
+          "firstSearchMs": 36.09999999997672,
+          "warmSearchMs": 3.5,
+          "editFrameMs": 35.40000000002328,
+          "editAfterSearchInputMs": 29.20000000006985,
+          "settledEditFrameMs": 10.099999999976717,
+          "settledEditInputMs": 0.5999999999767169,
+          "noteSwitchMs": 116.5,
+          "startupMs": 472,
+          "backendMs": 32,
+          "workingSetMiB": 435.81640625,
+          "electron": "45.5.0"
+        }
+      ]
+    },
+    {
+      "version": "3.1.0",
+      "sha": "ffb56c4a2a8bc16130298f76dd7ff302ed90ec5f",
+      "samples": [
+        {
+          "openSnapshotMs": 6.065399999999499,
+          "insertProtectedMs": 696.9394000000029,
+          "firstSearchMs": 31.300000000046566,
+          "warmSearchMs": 0.8999999999650754,
+          "editFrameMs": 25.70000000001164,
+          "editAfterSearchInputMs": 1.7000000000116415,
+          "settledEditFrameMs": 18.70000000001164,
+          "settledEditInputMs": 0.5,
+          "noteSwitchMs": 419.4000000000233,
+          "startupMs": 510,
+          "backendMs": 30,
+          "workingSetMiB": 462.65234375,
+          "electron": "45.5.0"
+        },
+        {
+          "openSnapshotMs": 5.22259999999369,
+          "insertProtectedMs": 725.5304000000033,
+          "firstSearchMs": 30.900000000023283,
+          "warmSearchMs": 1,
+          "editFrameMs": 11.400000000023283,
+          "editAfterSearchInputMs": 1.099999999976717,
+          "settledEditFrameMs": 18.800000000046566,
+          "settledEditInputMs": 0.5,
+          "noteSwitchMs": 95.40000000002328,
+          "startupMs": 522,
+          "backendMs": 32,
+          "workingSetMiB": 456.3359375,
+          "electron": "45.5.0"
+        }
+      ]
+    }
+  ]
+}
