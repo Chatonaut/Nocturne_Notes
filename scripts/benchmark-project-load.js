@@ -5,7 +5,8 @@ const {app,BrowserWindow}=require('electron'),fs=require('node:fs'),path=require
 const root=path.resolve(process.env.NOCTURNE_LOAD_ROOT),profile=path.resolve(process.env.NOCTURNE_LOAD_PROFILE);
 const size=Number(process.env.NOCTURNE_LOAD_SIZE),protectedProject=process.env.NOCTURNE_LOAD_PROTECTED==='1';
 assert.ok([100,500,1000].includes(size));
-const password='synthetic load password only',file=path.join(profile,'load.ns'),{newProject}=require(path.join(root,'storage'));
+const legacyStorage=fs.existsSync(path.join(root,'storage.js'))?'storage.js':'reference/legacy-storage.js';
+const password='synthetic load password only',file=path.join(profile,'load.ns'),{newProject}=require(path.join(root,legacyStorage));
 const token=i=>'UniqueToken'+String(i).padStart(4,'0')+'End';
 const initial=Array.from({length:size},(_,i)=>({title:'Bench note '+i,html:'<p>CommonNeedle '+token(i)+' '+('word '.repeat(i===0?10000:400))+'tail</p>'}));
 app.setPath('userData',profile);

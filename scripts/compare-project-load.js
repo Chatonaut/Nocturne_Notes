@@ -19,7 +19,8 @@ for(const size of [100,500,1000])for(const encrypted of [false,true]){
    assert.equal(data.electronVersion,require(path.join(current,'package.json')).devDependencies.electron);
    assert.equal(data.input.length,data.rounds*data.events);assert.equal(data.search.length,data.rounds*4);assert.equal(data.switching.length,data.rounds-1);assert.equal(data.memory.length,data.rounds+1);
    assert.ok(Object.values(data.metrics).every(v=>Number.isFinite(v)&&v>=0),'invalid timing/memory data');
-   const {ProjectStore}=require(path.join(root,'storage')),key=encrypted?Buffer.from('synthetic load password only'):null;let reopened;
+   const legacyStorage=fs.existsSync(path.join(root,'storage.js'))?'storage.js':'reference/legacy-storage.js';
+   const {ProjectStore}=require(path.join(root,legacyStorage)),key=encrypted?Buffer.from('synthetic load password only'):null;let reopened;
    try{reopened=new ProjectStore(path.join(profile,'load.ns'),key);const snapshot=reopened.snapshot();assert.equal(snapshot.encrypted,encrypted);assert.equal(hash(snapshot.notes),data.expectedHash,'saved data differs after process exit');assert.equal(snapshot.activeId,data.activeId);}
    finally{reopened?.close();key?.fill(0);}
    report.runs.push({label,pair:i+1,...data,reopenVerified:true});write();
